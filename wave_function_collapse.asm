@@ -544,6 +544,105 @@ sbmk "Collapse Cell"
     vpop s0..s6 # Restore registers
     ret
 
+sbmk "Quick Collapse Cell"
+
+.quick_collapse_cell:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: x coordinate of the cell
+    #   a2: y coordinate of the cell
+    # Returns:
+    #   a0: 1 if the cell was successfully collapsed, 0 if it was already collapsed, out of bounds, or had not exactly one possible tile
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t0, WFC_STRUCT._WIDTH
+    lde u32t, t1, WFC_STRUCT._DATA_PTR
+
+    # Get pointer to the cell
+    mov t2, a2 # y coordinate
+    mul t2, t0 # y * width
+    add t2, a1 # y * width + x
+    mul t2, WFC_CELL_STRUCT.SIZE # index * size of cell struct
+    add t2, t1 # pointer to the cell
+    cea t2, 0, WFC_CELL_STRUCT.SIZE # pointer to the cell struct
+    lde u8t, t3, WFC_CELL_STRUCT._COLLAPSED # Check if the cell is already collapsed
+    cmp eq, t3, 1
+    jtr @already_collapsed+
+
+    # Load possible tiles bitset
+    lde u32t, t4, WFC_CELL_STRUCT._POSSIBLE_TILES
+    ppc t5, t4 # Count the number of set bits in the bitset
+    cmp neq, t5, 1 # Check if there is exactly one possible tile
+    jtr @not_one_possible_tile+
+    # Find the index of the only possible tile
+    ctz t6, t4 # Count trailing zeros to find the index of the only set bit
+    ste u8t, WFC_CELL_STRUCT._TILE, t6 # Store the selected tile index
+    ste u8t, WFC_CELL_STRUCT._COLLAPSED, 1 # Mark the cell as collapsed
+    mov a0, 1 # Return 1 to indicate successful collapse
+    jmp @done+
+
+    @already_collapsed:
+    mov a0, 0 # Return 0 to indicate the cell was already collapsed
+    jmp @done+
+
+    @not_one_possible_tile:
+    mov a0, 0 # Return 0 to indicate not exactly one possible tile
+    jmp @done+
+
+    @done:
+    ret
+
+sbmk "Quick Collapse All"
+
+.quick_collapse_all:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    # Returns:
+    #   a0: Number of cells successfully collapsed
+
+    # Local variables:
+    #   s0: Pointer to WFC_STRUCT
+    #   s1: Width of the grid
+    #   s2: Height of the grid
+    #   s3: Current y coordinate
+    #   s4: Current x coordinate
+    #   s5: Count of successfully collapsed cells
+
+    vpsh s0..s5 # Save registers
+
+    mov s0, a0 # Pointer to WFC_STRUCT
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, s1, WFC_STRUCT._WIDTH
+    lde u32t, s2, WFC_STRUCT._HEIGHT
+    mov s5, 0 # Initialize count of successfully collapsed cells
+
+    mov s3, 0 # Initialize y coordinate
+    @outer_loop:
+        cmp gte, s3, s2
+        jtr @done+
+
+        mov s4, 0 # Initialize x coordinate
+        @inner_loop:
+            cmp gte, s4, s1
+            jtr @next_row+
+
+            # Attempt to quick collapse the cell at (s4, s3)
+            mov a0, s0 # Pointer to WFC_STRUCT
+            mov a1, s4 # x coordinate
+            mov a2, s3 # y coordinate
+            cal .quick_collapse_cell
+            add s5, a0 # Increment count if the cell was successfully collapsed
+            inc s4 # Move to the next x coordinate
+            jmp @inner_loop-
+        @next_row:
+        inc s3 # Move to the next y coordinate
+        jmp @outer_loop-
+
+    @done:
+    mov a0, s5 # Return the count of successfully collapsed cells
+    vpop s0..s5 # Restore registers
+    ret
+
 sbmk "Build Combined Bitset"
 
 .combine_bitsets:
