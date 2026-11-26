@@ -550,6 +550,7 @@ sbmk "Propagate All"
             mvc s5, 1 # If any updates occurred, set flag to 1
 
             inc s3 # Move to the next x coordinate
+            yield # Yield to allow other tasks to run (if applicable)
             jmp @x_loop-
 
         @next_row:
