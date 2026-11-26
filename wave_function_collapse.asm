@@ -763,3 +763,85 @@ sbmk "Select Cell With Entropy"
     @done_return:
     vpop s0..s6 # Restore registers
     ret
+
+sbmk "Find All Cells With Minimum Entropy"
+
+.find_all_cells_with_min_entropy:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Pointer to an array to store the indices of cells with minimum entropy
+    #   a2: Maximum number of indices to store in the array
+    # Returns:
+    #   a0: Minimum entropy value (number of possible tiles)
+    #   a1: Number of cells with the same minimum entropy
+
+    # Local variables:
+    #   s0: Pointer to grid data (array of WFC_CELL_STRUCT)
+    #   s1: Width of the grid
+    #   s2: Height of the grid
+    #   s3: Number of cells in the grid
+    #   s4: Current index
+    #   s5: Minimum entropy value found so far
+    #   s6: Count of cells with the same minimum entropy
+    #   s7: Pointer to the output array for storing indices of cells with minimum entropy
+    #   s8: Maximum number of indices to store in the output array
+
+    vpsh s0..s8 # Save registers
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, s0, WFC_STRUCT._DATA_PTR
+    lde u32t, s1, WFC_STRUCT._WIDTH
+    lde u32t, s2, WFC_STRUCT._HEIGHT
+    mov s3, s1 # Number of cells in the grid
+    mul s3, s2 # width * height = total cells
+    mov s4, 0 # Initialize current index
+    mov s5, 0xFFFF # That is way more than anything possible
+    mov s6, 0 # Initialize count of cells with the same minimum entropy
+    mov s7, a1 # Load pointer to the output array
+    mov s8, a2 # Load maximum number of indices to store
+
+    @loop:
+        cmp gte, s4, s3
+        jtr @done+
+
+        # Get pointer to the current cell
+        cea s0, s4, WFC_CELL_STRUCT.SIZE
+
+        # Check if the cell is collapsed
+        lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED
+        cmp eq, t1, 1
+        jtr @next_cell+ # Skip if the cell is collapsed
+
+        # Count the number of possible tiles (entropy)
+        lde u32t, t2, WFC_CELL_STRUCT._POSSIBLE_TILES
+        ppc t3, t2 # Count the number of set bits in the bitset
+
+        # Update minimum entropy and index if necessary
+        cmp eq, t3, s5
+        jtr @store_index+ # If equal, store the index of the cell with the same minimum entropy
+        cmp gte, t3, s5
+        jtr @next_cell+ # Skip if current entropy is not less than minimum found so far
+
+        # Update minimum entropy and index
+        mov s5, t3 # Update minimum entropy
+        mov s6, 0 # Reset count of cells with the same minimum entropy
+
+        @store_index:
+            mov t0, s6 # Index of the next cell with minimum entropy to store
+            inc s6 # Increment count of cells with the same minimum entropy
+            cmp gte, t0, s8
+            jtr @next_cell+ # Skip if we have reached the maximum number of indices to store
+            # Store the index of the cell with minimum entropy in the output array
+            cea s7, t0, 2 # Each index is 2 bytes (u16)
+            ste u16t, 0, s4 # Store the current index in the output
+
+        @next_cell:
+            inc s4 # Increment current index
+            jmp @loop-
+
+    @done:
+    mov a0, s5 # Return minimum entropy value
+    mov a1, s6 # Return number of cells with the same minimum entropy
+
+    vpop s0..s8 # Restore registers
+    ret
