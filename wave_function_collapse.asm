@@ -408,18 +408,17 @@ sbmk "Propagate Constraints"
 
     # Propagate constraints to neighboring cells
     mov a0, 0 # Initialize return value to 0 (no updates)
-    # North neighbor
-    cmp gte, s2, 1
-    jfs @skip_north+
 
+    # North neighbor
+    cmp lt, s2, 1 # y < 1
+    jtr @skip_north+
+    
     # Get pointer to the north neighbor cell
-    mov t0, s2
+    mov t0, s2 # y coordinate
     dec t0 # y - 1
     mul t0, s3 # (y - 1) * width
     add t0, s1 # (y - 1) * width + x
-    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
-    add t0, s5 # pointer to the north neighbor cell
-    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the north neighbor cell struct
+    cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the north neighbor cell struct
     lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the north neighbor is collapsed
     cmp eq, t1, 1
     jtr @skip_north+
@@ -429,24 +428,20 @@ sbmk "Propagate Constraints"
     cmp neq, t1, t2 # Check if the possible tiles bitset has changed
     mvc a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
-
     @skip_north:
+
     # East neighbor
     mov t0, s1 # x coordinate
     inc t0 # x + 1
-    cmp lt, t0, s3
-    jfs @skip_east+
+    cmp gte, t0, s3 # x + 1 >= width
+    jtr @skip_east+
+
     # Get pointer to the east neighbor cell
-    mov t0, s1
-    inc t0 # x + 1
-    cmp lt, t0, s3
-    jfs @skip_east+
     mov t0, s2 # y coordinate
     mul t0, s3 # y * width
-    add t0, t0 # y * width + x
-    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
-    add t0, s5 # pointer to the east neighbor cell
-    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the east neighbor cell struct
+    add t0, s1 # y * width + x
+    inc t0 # y * width + (x + 1)
+    cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the east neighbor cell struct
     lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the east neighbor is collapsed
     cmp eq, t1, 1
     jtr @skip_east+
@@ -456,24 +451,20 @@ sbmk "Propagate Constraints"
     cmp neq, t1, t2 # Check if the possible tiles bitset has changed
     mvc a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
-
     @skip_east:
+
     # South neighbor
     mov t0, s2 # y coordinate
     inc t0 # y + 1
-    cmp lt, t0, s4
-    jfs @skip_south+
+    cmp gte, t0, s4 # y + 1 >= height
+    jtr @skip_south+
+
     # Get pointer to the south neighbor cell
-    mov t0, s2
+    mov t0, s2 # y coordinate
     inc t0 # y + 1
-    cmp lt, t0, s4
-    jfs @skip_south+
-    mov t0, s1 # x coordinate
-    mul t0, s3 # x * width
-    add t0, t0 # x * width + y
-    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
-    add t0, s5 # pointer to the south neighbor cell
-    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the south neighbor cell struct
+    mul t0, s3 # (y + 1) * width
+    add t0, s1 # (y + 1) * width + x
+    cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the south neighbor cell struct
     lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the south neighbor is collapsed
     cmp eq, t1, 1
     jtr @skip_south+
@@ -483,22 +474,18 @@ sbmk "Propagate Constraints"
     cmp neq, t1, t2 # Check if the possible tiles bitset has changed
     mvc a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
-
     @skip_south:
+
     # West neighbor
-    cmp gte, s1, 1
-    jfs @skip_west+
+    cmp lt, s1, 1 # x < 1
+    jtr @skip_west+
+
     # Get pointer to the west neighbor cell
-    mov t0, s1
-    dec t0 # x - 1
-    cmp gte, t0, 0
-    jfs @skip_west+
     mov t0, s2 # y coordinate
     mul t0, s3 # y * width
-    add t0, t0 # y * width + x
-    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
-    add t0, s5 # pointer to the west neighbor cell
-    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the west neighbor cell struct
+    add t0, s1 # y * width + x
+    dec t0 # y * width + (x - 1)
+    cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the west neighbor cell struct
     lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the west neighbor is collapsed
     cmp eq, t1, 1
     jtr @skip_west+
