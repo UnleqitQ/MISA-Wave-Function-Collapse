@@ -11,6 +11,7 @@ WFC_TILE_STRUCT:
     .compatible_east: emb u32t 0 # Bitset for compatible tiles in the east direction
     .compatible_south: emb u32t 0 # Bitset for compatible tiles in the south direction
     .compatible_west: emb u32t 0 # Bitset for compatible tiles in the west direction
+    res u8t (16 - (($ - WFC_TILE_STRUCT) & 0xF)) # Padding to align to 16 bytes
 
     # Offsets
     def ._WEIGHT (.weight - WFC_TILE_STRUCT)
@@ -206,6 +207,21 @@ sbmk "Set Tile Compatibilities"
     ste u32t, WFC_TILE_STRUCT._COMPATIBLE_EAST, a3
     ste u32t, WFC_TILE_STRUCT._COMPATIBLE_SOUTH, a4
     ste u32t, WFC_TILE_STRUCT._COMPATIBLE_WEST, a5
+    ret
+
+sbmk "Set Tile Weight"
+
+.set_tile_weight:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Index of the tile
+    #   a2: Weight of the tile (float)
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t0, WFC_STRUCT._TILES_PTR
+    cea t0, a1, WFC_TILE_STRUCT.SIZE
+    ste f32t, WFC_TILE_STRUCT._WEIGHT, a2
+
     ret
 
 sbmk "Add Compatibility"
