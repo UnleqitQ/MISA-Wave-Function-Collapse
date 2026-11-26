@@ -351,6 +351,40 @@ propagate:
     cal WFC.propagate_until_stable
     ret
 
+sbmk "Update Entry Point"
+last_update: emb f32t 0.0
+auto_update: emb u8t 0 # 1 for auto-update enabled, 0 for disabled
+auto_speed: emb i16t 0 # Speed of auto-update, delay is 0.1s * 0.1 ^ (auto_speed / 5)
+
+_update:
+    lod u8t, t0, auto_update
+    cmp eq, t0, 0
+    jtr @skip_update+
+    
+    syscall SYS_GET_RUNNING_TIME
+    lod f32t, t2, last_update
+
+    # Update the next update time
+    lod i16t, t0, auto_speed
+    div t0, 5 # Divide auto_speed by 5
+    fctf t0 # Convert to floating point
+    mov t1, 0.1 # Base delay of 0.1 seconds
+    fpow t1, t0 # Calculate delay = 0.1 ^ (auto_speed / 5)
+    fmul t1, 0.1 # Multiply by 0.1 seconds
+
+    fadd t2, t1 # Calculate next update time = last_update + delay
+    cmp fgt, t2, a0
+    jtr @skip_update+
+
+    str f32t, last_update, a0 # Update last_update
+
+    # Collapse a single cell and propagate constraints
+    cal collapse
+    cal propagate
+
+    @skip_update:
+    exit
+
 sbmk "Draw Entry Point"
 _draw:
     # Draw the grid to the screen
@@ -449,14 +483,16 @@ _keyboard_input:
     cmp eq, t0, 0
     jtr @not_pressed+
     # Key was pressed
-    cmp eq, a0, 'P' # Check if the 'P' key was pressed
-    jtr @propagate+
     cmp eq, a0, 'R' # Check if the 'R' key was pressed
     jtr @reset+
-    cmp eq, a0, 'C' # Check if the 'C' key was pressed
-    jtr @collapse+
+    cmp eq, a0, 'S' # Check if the 'S' key was pressed
+    jtr @single+
     cmp eq, a0, ' ' # Check if the spacebar was pressed
-    jtr @collapse_propagate+
+    jtr @toggle_auto_update+
+    cmp eq, a0, '+' # Check if the '+' key was pressed
+    jtr @increase_speed+
+    cmp eq, a0, '-' # Check if the '-' key was pressed
+    jtr @decrease_speed+
 
     jmp @done+
 
@@ -466,20 +502,41 @@ _keyboard_input:
         cal WFC.reset
         jmp @done+
 
-    @collapse:
-        # Collapse a random cell with minimal entropy
-        cal collapse
-        jmp @done+
-
-    @collapse_propagate:
-        # Collapse a random cell with minimal entropy and propagate constraints
+    @single:
+        # Collapse a single cell and propagate constraints
         cal collapse
         cal propagate
         jmp @done+
 
-    @propagate:
-        # Propagate constraints until stable or maximum iterations reached
-        cal propagate
+    @toggle_auto_update:
+        # Toggle the auto-update flag
+        lod u8t, t1, auto_update
+        not t1
+        str u8t, auto_update, t1
+        jmp @done+
+
+    @increase_speed:
+        # Increase the auto-update speed (decrease delay)
+        lod i16t, t1, auto_speed
+        mov t0, a1 # Store event flags in t0
+        and t0, KBE_SHIFT
+        cmp neq, t0, 0
+        mov t2, 1 # Default increment
+        mvc t2, 5 # If shift is held, increment by 5
+        add t1, t2
+        str i16t, auto_speed, t1
+        jmp @done+
+
+    @decrease_speed:
+        # Decrease the auto-update speed (increase delay)
+        lod i16t, t1, auto_speed
+        mov t0, a1 # Store event flags in t0
+        and t0, KBE_SHIFT
+        cmp neq, t0, 0
+        mov t2, 1 # Default decrement
+        mvc t2, 5 # If shift is held, decrement by 5
+        sub t1, t2
+        str i16t, auto_speed, t1
         jmp @done+
 
     @not_pressed:
