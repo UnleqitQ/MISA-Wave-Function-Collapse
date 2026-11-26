@@ -2,10 +2,6 @@ include "wave_function_collapse.asm"
 
 bmk "Main"
 
-Main:
-    # Main entry point for the program
-    # Initialize WFC_STRUCT and start the WFC algorithm
-
 def WIDTH 10
 def HEIGHT 10
 def CELL_COUNT (WIDTH * HEIGHT)
@@ -355,228 +351,6 @@ propagate:
     cal WFC.propagate_until_stable
     ret
 
-sbmk "Draw Cell Options"
-
-def LINE_WIDTH 3
-def BORDER_WIDTH 2
-
-draw_cell_options:
-    # Arguments:
-    #   a0: X-coordinate of the cell
-    #   a1: Y-coordinate of the cell
-    #   a2: Bitset of possible tiles for the cell
-    # Draw a pattern based on the possible tiles for the cell
-    # Corners tiles color in their respective corners
-    # 3-way tiles color in the center of their respective sides
-    # Vertical and horizontal tiles color in a horizontal or vertical line in the center of the cell
-    # Empty tiles add a gray border around the cell
-
-    # Local variables:
-    #   s0: X-coordinate of the cell
-    #   s1: Y-coordinate of the cell
-    #   s2: Bitset of possible tiles for the cell
-    vpsh s0..s2 # Save registers
-
-    mov s0, a0 # X-coordinate of the cell
-    mov s1, a1 # Y-coordinate of the cell
-    mov s2, a2 # Bitset of possible tiles for the cell
-    mov t15, 1<<1 # Bitmask for tile 1 (NE) (empty is done at the end)
-    mov a2, BLOCK_SIZE # Width of the square
-    mov a3, BLOCK_SIZE # Height of the square
-    mov a4, 255 # Filled color (1)
-
-    mov t14, t15
-    sll t15, 1 # Prepare bitmask for next tile
-    and t14, s2 # Check if tile is possible
-    cmp eq, t14, 0
-    jtr @next_tile+ # If not possible, skip to next tile
-    # Draw NE tile in the top-right corner
-    mov a0, s0 # X-coordinate of the cell
-    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
-    add a0, (2 * BLOCK_SIZE) # Move to the right corner
-    mov a1, s1 # Y-coordinate of the cell
-    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
-    syscall SYS_DRAW_RECT
-
-    @next_tile:
-    mov t14, t15
-    sll t15, 1 # Prepare bitmask for next tile
-    and t14, s2 # Check if tile is possible
-    cmp eq, t14, 0
-    jtr @next_tile+ # If not possible, skip to next tile
-    # Draw SE tile in the bottom-right corner
-    mov a0, s0 # X-coordinate of the cell
-    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
-    add a0, (2 * BLOCK_SIZE) # Move to the right corner
-    mov a1, s1 # Y-coordinate of the cell
-    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
-    add a1, (2 * BLOCK_SIZE) # Move to the bottom corner
-    syscall SYS_DRAW_RECT
-
-    @next_tile:
-    mov t14, t15
-    sll t15, 1 # Prepare bitmask for next tile
-    and t14, s2 # Check if tile is possible
-    cmp eq, t14, 0
-    jtr @next_tile+ # If not possible, skip to next tile
-    # Draw SW tile in the bottom-left corner
-    mov a0, s0 # X-coordinate of the cell
-    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
-    mov a1, s1 # Y-coordinate of the cell
-    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
-    add a1, (2 * BLOCK_SIZE) # Move to the bottom corner
-    syscall SYS_DRAW_RECT
-
-    @next_tile:
-    mov t14, t15
-    sll t15, 1 # Prepare bitmask for next tile
-    and t14, s2 # Check if tile is possible
-    cmp eq, t14, 0
-    jtr @next_tile+ # If not possible, skip to next tile
-    # Draw NW tile in the top-left corner
-    mov a0, s0 # X-coordinate of the cell
-    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
-    mov a1, s1 # Y-coordinate of the cell
-    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
-    syscall SYS_DRAW_RECT
-
-    @next_tile:
-    mov t14, t15
-    sll t15, 1 # Prepare bitmask for next tile
-    and t14, s2 # Check if tile is possible
-    cmp eq, t14, 0
-    jtr @next_tile+ # If not possible, skip to next tile
-    # Draw NS line in the center of the cell
-    mov a0, s0 # X-coordinate of the cell
-    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
-    add a0, BLOCK_SIZE # Move to the center of the cell
-    add a0, ((BLOCK_SIZE - LINE_WIDTH) / 2) # Center the line horizontally
-    mov a1, s1 # Y-coordinate of the cell
-    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
-    add a1, BLOCK_SIZE # Move to the center of the cell
-    mov a2, LINE_WIDTH # Width of the line
-    mov a3, BLOCK_SIZE # Height of the line
-    syscall SYS_DRAW_RECT
-    
-    @next_tile:
-    mov t14, t15
-    sll t15, 1 # Prepare bitmask for next tile
-    and t14, s2 # Check if tile is possible
-    cmp eq, t14, 0
-    jtr @next_tile+ # If not possible, skip to next tile
-    # Draw EW line in the center of the cell
-    mov a0, s0 # X-coordinate of the cell
-    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
-    add a0, BLOCK_SIZE # Move to the center of the cell
-    mov a1, s1 # Y-coordinate of the cell
-    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
-    add a1, BLOCK_SIZE # Move to the center of the cell
-    add a1, ((BLOCK_SIZE - LINE_WIDTH) / 2) # Center the line vertically
-    mov a2, BLOCK_SIZE # Width of the line
-    mov a3, LINE_WIDTH # Height of the line
-    syscall SYS_DRAW_RECT
-
-    @next_tile:
-    mov a2, BLOCK_SIZE # Width of the square
-    mov a3, BLOCK_SIZE # Height of the square
-
-    mov t14, t15
-    sll t15, 1 # Prepare bitmask for next tile
-    and t14, s2 # Check if tile is possible
-    cmp eq, t14, 0
-    jtr @next_tile+ # If not possible, skip to next tile
-    # Draw NSE tile in the right center of the cell
-    mov a0, s0 # X-coordinate of the cell
-    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
-    add a0, (2 * BLOCK_SIZE) # Move to the right center of the cell
-    mov a1, s1 # Y-coordinate of the cell
-    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
-    add a1, BLOCK_SIZE # Move to the center of the cell
-    syscall SYS_DRAW_RECT
-
-    @next_tile:
-    mov t14, t15
-    sll t15, 1 # Prepare bitmask for next tile
-    and t14, s2 # Check if tile is possible
-    cmp eq, t14, 0
-    jtr @next_tile+ # If not possible, skip to next tile
-    # Draw SEW tile in the bottom center of the cell
-    mov a0, s0 # X-coordinate of the cell
-    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
-    add a0, BLOCK_SIZE # Move to the center of the cell
-    mov a1, s1 # Y-coordinate of the cell
-    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
-    add a1, (2 * BLOCK_SIZE) # Move to the bottom center of the cell
-    syscall SYS_DRAW_RECT
-
-    @next_tile:
-    mov t14, t15
-    sll t15, 1 # Prepare bitmask for next tile
-    and t14, s2 # Check if tile is possible
-    cmp eq, t14, 0
-    jtr @next_tile+ # If not possible, skip to next tile
-    # Draw NSW tile in the left center of the cell
-    mov a0, s0 # X-coordinate of the cell
-    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
-    mov a1, s1 # Y-coordinate of the cell
-    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
-    add a1, BLOCK_SIZE # Move to the center of the cell
-    syscall SYS_DRAW_RECT
-
-    @next_tile:
-    mov t14, t15
-    sll t15, 1 # Prepare bitmask for next tile
-    and t14, s2 # Check if tile is possible
-    cmp eq, t14, 0
-    jtr @next_tile+ # If not possible, skip to next tile
-    # Draw NEW tile in the top center of the cell
-    mov a0, s0 # X-coordinate of the cell
-    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
-    add a0, BLOCK_SIZE # Move to the center of the cell
-    mov a1, s1 # Y-coordinate of the cell
-    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
-    syscall SYS_DRAW_RECT
-
-    @next_tile:
-    # Draw a gray border around the cell if the empty tile is possible
-    mov a4, 127 # Gray color (0-255)
-    mov t14, 1
-    and t14, s2 # Check if tile 0 (empty) is possible
-    cmp eq, t14, 0
-    jtr @done+ # If not possible, skip drawing the border
-    mov a0, s0 # X-coordinate of the cell
-    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
-    mov t14, a0
-    mov a1, s1 # Y-coordinate of the cell
-    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
-    mov t15, a1
-    # Draw top border
-    mov a2, IMAGE_WIDTH # Width of the border
-    mov a3, BORDER_WIDTH # Height of the border
-    syscall SYS_DRAW_RECT
-    # Draw left border
-    mov a2, BORDER_WIDTH # Width of the border
-    mov a3, IMAGE_HEIGHT # Height of the border
-    syscall SYS_DRAW_RECT
-    # Draw bottom border
-    mov a0, t14 # X-coordinate of the cell
-    mov a1, t15 # Y-coordinate of the cell
-    add a1, (IMAGE_HEIGHT - BORDER_WIDTH) # Move to the bottom border
-    mov a2, IMAGE_WIDTH # Width of the border
-    mov a3, BORDER_WIDTH # Height of the border
-    syscall SYS_DRAW_RECT
-    # Draw right border
-    mov a0, t14 # X-coordinate of the cell
-    add a0, (IMAGE_WIDTH - BORDER_WIDTH) # Move to the right border
-    mov a1, t15 # Y-coordinate of the cell
-    mov a2, BORDER_WIDTH # Width of the border
-    mov a3, IMAGE_HEIGHT # Height of the border
-    syscall SYS_DRAW_RECT
-
-    @done:
-    vpop s0..s2 # Restore registers
-    ret
-
 sbmk "Draw Entry Point"
 _draw:
     # Draw the grid to the screen
@@ -610,7 +384,6 @@ _draw:
             # Check if the cell is collapsed
             cmp eq, s2, 1
             jtr @draw_tile+
-            jmp @draw_options+
 
             # If not collapsed, draw a gray square to indicate uncertainty
             mov a0, s0 # X-coordinate
@@ -623,15 +396,6 @@ _draw:
             syscall SYS_DRAW_RECT
 
             jmp @next_y+
-
-            @draw_options:
-                # Draw the possible tile options for the cell
-                mov a0, s0 # X-coordinate
-                mov a1, s1 # Y-coordinate
-                mov a2, s3 # Bitset of possible tiles
-                cal draw_cell_options
-
-                jmp @next_y+
 
             @draw_tile:
                 # Draw the selected tile image
