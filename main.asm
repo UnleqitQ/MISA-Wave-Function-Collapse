@@ -397,9 +397,9 @@ sbmk "Propagate Constraints"
     mov s7, t1 # Pointer to the cell
     cea s7, 0, WFC_CELL_STRUCT.SIZE # pointer to the cell struct
 
-    lde u8t, s8, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset
-    mov a0, s8 # Move possible tiles bitset to a0 for combining
-    mov a1, s6 # Move pointer to tiles data to a1
+    lde u32t, s8, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset
+    mov a0, s6 # Pointer to tiles data
+    mov a1, s8 # Bitset of possible tiles for the cell
     cal .combine_bitsets # Call combine_bitsets to get combined bitsets for all directions
     mov s9, a0 # Combined bitset for NORTH
     mov s10, a1 # Combined bitset for EAST
@@ -408,18 +408,17 @@ sbmk "Propagate Constraints"
 
     # Propagate constraints to neighboring cells
     mov a0, 0 # Initialize return value to 0 (no updates)
-    # North neighbor
-    cmp gte, s2, 1
-    jfs @skip_north+
 
+    # North neighbor
+    cmp lt, s2, 1 # y < 1
+    jtr @skip_north+
+    
     # Get pointer to the north neighbor cell
-    mov t0, s2
+    mov t0, s2 # y coordinate
     dec t0 # y - 1
     mul t0, s3 # (y - 1) * width
     add t0, s1 # (y - 1) * width + x
-    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
-    add t0, s5 # pointer to the north neighbor cell
-    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the north neighbor cell struct
+    cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the north neighbor cell struct
     lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the north neighbor is collapsed
     cmp eq, t1, 1
     jtr @skip_north+
@@ -429,24 +428,20 @@ sbmk "Propagate Constraints"
     cmp neq, t1, t2 # Check if the possible tiles bitset has changed
     mvc a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
-
     @skip_north:
+
     # East neighbor
     mov t0, s1 # x coordinate
     inc t0 # x + 1
-    cmp lt, t0, s3
-    jfs @skip_east+
+    cmp gte, t0, s3 # x + 1 >= width
+    jtr @skip_east+
+
     # Get pointer to the east neighbor cell
-    mov t0, s1
-    inc t0 # x + 1
-    cmp lt, t0, s3
-    jfs @skip_east+
     mov t0, s2 # y coordinate
     mul t0, s3 # y * width
-    add t0, t0 # y * width + x
-    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
-    add t0, s5 # pointer to the east neighbor cell
-    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the east neighbor cell struct
+    add t0, s1 # y * width + x
+    inc t0 # y * width + (x + 1)
+    cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the east neighbor cell struct
     lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the east neighbor is collapsed
     cmp eq, t1, 1
     jtr @skip_east+
@@ -456,24 +451,20 @@ sbmk "Propagate Constraints"
     cmp neq, t1, t2 # Check if the possible tiles bitset has changed
     mvc a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
-
     @skip_east:
+
     # South neighbor
     mov t0, s2 # y coordinate
     inc t0 # y + 1
-    cmp lt, t0, s4
-    jfs @skip_south+
+    cmp gte, t0, s4 # y + 1 >= height
+    jtr @skip_south+
+
     # Get pointer to the south neighbor cell
-    mov t0, s2
+    mov t0, s2 # y coordinate
     inc t0 # y + 1
-    cmp lt, t0, s4
-    jfs @skip_south+
-    mov t0, s1 # x coordinate
-    mul t0, s3 # x * width
-    add t0, t0 # x * width + y
-    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
-    add t0, s5 # pointer to the south neighbor cell
-    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the south neighbor cell struct
+    mul t0, s3 # (y + 1) * width
+    add t0, s1 # (y + 1) * width + x
+    cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the south neighbor cell struct
     lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the south neighbor is collapsed
     cmp eq, t1, 1
     jtr @skip_south+
@@ -483,22 +474,18 @@ sbmk "Propagate Constraints"
     cmp neq, t1, t2 # Check if the possible tiles bitset has changed
     mvc a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
-
     @skip_south:
+
     # West neighbor
-    cmp gte, s1, 1
-    jfs @skip_west+
+    cmp lt, s1, 1 # x < 1
+    jtr @skip_west+
+
     # Get pointer to the west neighbor cell
-    mov t0, s1
-    dec t0 # x - 1
-    cmp gte, t0, 0
-    jfs @skip_west+
     mov t0, s2 # y coordinate
     mul t0, s3 # y * width
-    add t0, t0 # y * width + x
-    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
-    add t0, s5 # pointer to the west neighbor cell
-    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the west neighbor cell struct
+    add t0, s1 # y * width + x
+    dec t0 # y * width + (x - 1)
+    cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the west neighbor cell struct
     lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the west neighbor is collapsed
     cmp eq, t1, 1
     jtr @skip_west+
@@ -979,9 +966,231 @@ _start:
     cal prepare_tiles
 
     # Prepare tile images
-    cal prepare_tile_images
+    cal prepare_tile_images_
 
     exit
+
+sbmk "Draw Cell Options"
+
+def LINE_WIDTH 3
+def BORDER_WIDTH 2
+
+draw_cell_options:
+    # Arguments:
+    #   a0: X-coordinate of the cell
+    #   a1: Y-coordinate of the cell
+    #   a2: Bitset of possible tiles for the cell
+    # Draw a pattern based on the possible tiles for the cell
+    # Corners tiles color in their respective corners
+    # 3-way tiles color in the center of their respective sides
+    # Vertical and horizontal tiles color in a horizontal or vertical line in the center of the cell
+    # Empty tiles add a gray border around the cell
+
+    # Local variables:
+    #   s0: X-coordinate of the cell
+    #   s1: Y-coordinate of the cell
+    #   s2: Bitset of possible tiles for the cell
+    vpsh s0..s2 # Save registers
+
+    mov s0, a0 # X-coordinate of the cell
+    mov s1, a1 # Y-coordinate of the cell
+    mov s2, a2 # Bitset of possible tiles for the cell
+    mov t15, 1<<1 # Bitmask for tile 1 (NE) (empty is done at the end)
+    mov a2, BLOCK_SIZE # Width of the square
+    mov a3, BLOCK_SIZE # Height of the square
+    mov a4, 255 # Filled color (1)
+
+    mov t14, t15
+    sll t15, 1 # Prepare bitmask for next tile
+    and t14, s2 # Check if tile is possible
+    cmp eq, t14, 0
+    jtr @next_tile+ # If not possible, skip to next tile
+    # Draw NE tile in the top-right corner
+    mov a0, s0 # X-coordinate of the cell
+    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+    add a0, (2 * BLOCK_SIZE) # Move to the right corner
+    mov a1, s1 # Y-coordinate of the cell
+    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+    syscall SYS_DRAW_RECT
+
+    @next_tile:
+    mov t14, t15
+    sll t15, 1 # Prepare bitmask for next tile
+    and t14, s2 # Check if tile is possible
+    cmp eq, t14, 0
+    jtr @next_tile+ # If not possible, skip to next tile
+    # Draw SE tile in the bottom-right corner
+    mov a0, s0 # X-coordinate of the cell
+    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+    add a0, (2 * BLOCK_SIZE) # Move to the right corner
+    mov a1, s1 # Y-coordinate of the cell
+    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+    add a1, (2 * BLOCK_SIZE) # Move to the bottom corner
+    syscall SYS_DRAW_RECT
+
+    @next_tile:
+    mov t14, t15
+    sll t15, 1 # Prepare bitmask for next tile
+    and t14, s2 # Check if tile is possible
+    cmp eq, t14, 0
+    jtr @next_tile+ # If not possible, skip to next tile
+    # Draw SW tile in the bottom-left corner
+    mov a0, s0 # X-coordinate of the cell
+    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+    mov a1, s1 # Y-coordinate of the cell
+    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+    add a1, (2 * BLOCK_SIZE) # Move to the bottom corner
+    syscall SYS_DRAW_RECT
+
+    @next_tile:
+    mov t14, t15
+    sll t15, 1 # Prepare bitmask for next tile
+    and t14, s2 # Check if tile is possible
+    cmp eq, t14, 0
+    jtr @next_tile+ # If not possible, skip to next tile
+    # Draw NW tile in the top-left corner
+    mov a0, s0 # X-coordinate of the cell
+    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+    mov a1, s1 # Y-coordinate of the cell
+    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+    syscall SYS_DRAW_RECT
+
+    @next_tile:
+    mov t14, t15
+    sll t15, 1 # Prepare bitmask for next tile
+    and t14, s2 # Check if tile is possible
+    cmp eq, t14, 0
+    jtr @next_tile+ # If not possible, skip to next tile
+    # Draw NS line in the center of the cell
+    mov a0, s0 # X-coordinate of the cell
+    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+    add a0, BLOCK_SIZE # Move to the center of the cell
+    add a0, ((BLOCK_SIZE - LINE_WIDTH) / 2) # Center the line horizontally
+    mov a1, s1 # Y-coordinate of the cell
+    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+    add a1, BLOCK_SIZE # Move to the center of the cell
+    mov a2, LINE_WIDTH # Width of the line
+    mov a3, BLOCK_SIZE # Height of the line
+    syscall SYS_DRAW_RECT
+    
+    @next_tile:
+    mov t14, t15
+    sll t15, 1 # Prepare bitmask for next tile
+    and t14, s2 # Check if tile is possible
+    cmp eq, t14, 0
+    jtr @next_tile+ # If not possible, skip to next tile
+    # Draw EW line in the center of the cell
+    mov a0, s0 # X-coordinate of the cell
+    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+    add a0, BLOCK_SIZE # Move to the center of the cell
+    mov a1, s1 # Y-coordinate of the cell
+    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+    add a1, BLOCK_SIZE # Move to the center of the cell
+    add a1, ((BLOCK_SIZE - LINE_WIDTH) / 2) # Center the line vertically
+    mov a2, BLOCK_SIZE # Width of the line
+    mov a3, LINE_WIDTH # Height of the line
+    syscall SYS_DRAW_RECT
+
+    @next_tile:
+    mov a2, BLOCK_SIZE # Width of the square
+    mov a3, BLOCK_SIZE # Height of the square
+
+    mov t14, t15
+    sll t15, 1 # Prepare bitmask for next tile
+    and t14, s2 # Check if tile is possible
+    cmp eq, t14, 0
+    jtr @next_tile+ # If not possible, skip to next tile
+    # Draw NSE tile in the right center of the cell
+    mov a0, s0 # X-coordinate of the cell
+    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+    add a0, (2 * BLOCK_SIZE) # Move to the right center of the cell
+    mov a1, s1 # Y-coordinate of the cell
+    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+    add a1, BLOCK_SIZE # Move to the center of the cell
+    syscall SYS_DRAW_RECT
+
+    @next_tile:
+    mov t14, t15
+    sll t15, 1 # Prepare bitmask for next tile
+    and t14, s2 # Check if tile is possible
+    cmp eq, t14, 0
+    jtr @next_tile+ # If not possible, skip to next tile
+    # Draw SEW tile in the bottom center of the cell
+    mov a0, s0 # X-coordinate of the cell
+    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+    add a0, BLOCK_SIZE # Move to the center of the cell
+    mov a1, s1 # Y-coordinate of the cell
+    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+    add a1, (2 * BLOCK_SIZE) # Move to the bottom center of the cell
+    syscall SYS_DRAW_RECT
+
+    @next_tile:
+    mov t14, t15
+    sll t15, 1 # Prepare bitmask for next tile
+    and t14, s2 # Check if tile is possible
+    cmp eq, t14, 0
+    jtr @next_tile+ # If not possible, skip to next tile
+    # Draw NSW tile in the left center of the cell
+    mov a0, s0 # X-coordinate of the cell
+    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+    mov a1, s1 # Y-coordinate of the cell
+    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+    add a1, BLOCK_SIZE # Move to the center of the cell
+    syscall SYS_DRAW_RECT
+
+    @next_tile:
+    mov t14, t15
+    sll t15, 1 # Prepare bitmask for next tile
+    and t14, s2 # Check if tile is possible
+    cmp eq, t14, 0
+    jtr @next_tile+ # If not possible, skip to next tile
+    # Draw NEW tile in the top center of the cell
+    mov a0, s0 # X-coordinate of the cell
+    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+    add a0, BLOCK_SIZE # Move to the center of the cell
+    mov a1, s1 # Y-coordinate of the cell
+    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+    syscall SYS_DRAW_RECT
+
+    @next_tile:
+    # Draw a gray border around the cell if the empty tile is possible
+    mov a4, 127 # Gray color (0-255)
+    mov t14, 1
+    and t14, s2 # Check if tile 0 (empty) is possible
+    cmp eq, t14, 0
+    jtr @done+ # If not possible, skip drawing the border
+    mov a0, s0 # X-coordinate of the cell
+    mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+    mov t14, a0
+    mov a1, s1 # Y-coordinate of the cell
+    mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+    mov t15, a1
+    # Draw top border
+    mov a2, IMAGE_WIDTH # Width of the border
+    mov a3, BORDER_WIDTH # Height of the border
+    syscall SYS_DRAW_RECT
+    # Draw left border
+    mov a2, BORDER_WIDTH # Width of the border
+    mov a3, IMAGE_HEIGHT # Height of the border
+    syscall SYS_DRAW_RECT
+    # Draw bottom border
+    mov a0, t14 # X-coordinate of the cell
+    mov a1, t15 # Y-coordinate of the cell
+    add a1, (IMAGE_HEIGHT - BORDER_WIDTH) # Move to the bottom border
+    mov a2, IMAGE_WIDTH # Width of the border
+    mov a3, BORDER_WIDTH # Height of the border
+    syscall SYS_DRAW_RECT
+    # Draw right border
+    mov a0, t14 # X-coordinate of the cell
+    add a0, (IMAGE_WIDTH - BORDER_WIDTH) # Move to the right border
+    mov a1, t15 # Y-coordinate of the cell
+    mov a2, BORDER_WIDTH # Width of the border
+    mov a3, IMAGE_HEIGHT # Height of the border
+    syscall SYS_DRAW_RECT
+
+    @done:
+    vpop s0..s2 # Restore registers
+    ret
 
 sbmk "Draw Entry Point"
 _draw:
@@ -1007,11 +1216,16 @@ _draw:
             mov a2, s1 # Y-coordinate
             cal WFC.get_cell_data
             # a0: Collapsed state (1 if collapsed, 0 if not)
+            # a1: Bitset of possible tiles
             # a2: Selected tile index (if collapsed)
+            mov s2, a0
+            mov s3, a1
+            mov s4, a2
 
             # Check if the cell is collapsed
-            cmp eq, a0, 1
+            cmp eq, s2, 1
             jtr @draw_tile+
+            jmp @draw_options+
 
             # If not collapsed, draw a gray square to indicate uncertainty
             mov a0, s0 # X-coordinate
@@ -1025,10 +1239,21 @@ _draw:
 
             jmp @next_y+
 
+            @draw_options:
+                # Draw the possible tile options for the cell
+                mov a0, s0 # X-coordinate
+                mov a1, s1 # Y-coordinate
+                mov a2, s3 # Bitset of possible tiles
+                cal draw_cell_options
+
+                jmp @next_y+
+
             @draw_tile:
                 # Draw the selected tile image
-                mov t15, a2
-                mov a0, a2 # Tile index
+                mov t15, s4 # Selected tile index
+                cmp gte, t15, TILE_COUNT
+                jtr @out_of_bounds+
+                mov a0, s4 # Tile index
                 mul a0, IMAGE_SIZE # Scale tile index by image size
                 add a0, tile_images # Get pointer to the tile image
 
@@ -1038,6 +1263,19 @@ _draw:
                 mul a2, IMAGE_HEIGHT # Scale Y-coordinate by image height
                 mov a3, 0b00 # Flags for drawing (no flip x, no flip y)
                 syscall SYS_DRAW_TEXTURE
+                jmp @next_y+
+
+            @out_of_bounds:
+                # If the tile index is out of bounds, draw a black square to indicate an error
+                mov a0, s0 # X-coordinate
+                mul a0, IMAGE_WIDTH # Scale X-coordinate by image width
+                mov a1, s1 # Y-coordinate
+                mul a1, IMAGE_HEIGHT # Scale Y-coordinate by image height
+                mov a2, IMAGE_WIDTH # Width of the square
+                mov a3, IMAGE_HEIGHT # Height of the square
+                mov a4, 1 # Black color (0-255)
+                syscall SYS_DRAW_RECT
+                jmp @next_y+
 
             @next_y:
                 inc s1 # Move to the next Y-coordinate
@@ -1071,8 +1309,32 @@ _keyboard_input:
     jtr @reset+
     cmp eq, a0, 'C' # Check if the 'C' key was pressed
     jtr @collapse+
+    cmp eq, a0, ' ' # Check if the spacebar was pressed
+    jtr @collapse_propagate+
 
     jmp @done+
+
+    @collapse_propagate:
+        # Collapse a random cell and propagate constraints
+        lod u8t, t0, nx # Load next x coordinate
+        lod u8t, t1, ny # Load next y coordinate
+        mov a0, wfc_data
+        mov a1, t0 # x coordinate
+        mov a2, t1 # y coordinate
+        cal WFC.collapse_cell
+        lod u8t, t0, nx # Load next x coordinate
+        lod u8t, t1, ny # Load next y coordinate
+        inc t0 # Increment x coordinate for next collapse
+        cmp gte, t0, WIDTH
+        mvc t0, 0 # Wrap around to 0 if x coordinate exceeds WIDTH
+        mov t2, 0
+        mvc t2, 1
+        add t1, t2 # Increment y coordinate for next collapse
+        cmp gte, t1, HEIGHT
+        mvc t1, 0 # Wrap around to 0 if y coordinate exceeds HEIGHT
+        str u8t, nx, t0 # Store next x coordinate
+        str u8t, ny, t1 # Store next y coordinate
+        jmp @propagate+
 
     @propagate:
         # Call propagate_until_stable with a maximum of 100 iterations
