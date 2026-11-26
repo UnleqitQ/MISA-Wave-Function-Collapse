@@ -1,8 +1,6 @@
 # Wave Function Collapse Algorithm
 bmk "Constants"
 
-def TILE_COUNT 16
-
 def DIRECTION_NORTH 0
 def DIRECTION_EAST 1
 def DIRECTION_SOUTH 2
@@ -52,12 +50,14 @@ WFC_STRUCT:
     # Members
     .width: emb u32t 0 # Width of the grid
     .height: emb u32t 0 # Height of the grid
+    .tile_count: emb u32t 0 # Number of tiles
     .data_ptr: emb u32t 0 # Pointer to the grid data (array of WFC_CELL_STRUCT)
     .tiles_ptr: emb u32t 0 # Pointer to the tiles data (array of WFC_TILE_STRUCT)
 
     # Offsets
     def ._WIDTH (.width - WFC_STRUCT)
     def ._HEIGHT (.height - WFC_STRUCT)
+    def ._TILE_COUNT (.tile_count - WFC_STRUCT)
     def ._DATA_PTR (.data_ptr - WFC_STRUCT)
     def ._TILES_PTR (.tiles_ptr - WFC_STRUCT)
 
@@ -77,12 +77,14 @@ sbmk "Initialization"
     #   a2: Height of the grid
     #   a3: Pointer to array of WFC_TILE_STRUCT (tiles)
     #   a4: Pointer to array of WFC_CELL_STRUCT (cells)
+    #   a5: Number of tiles
 
     cea a0, 0, WFC_STRUCT.SIZE
     ste u32t, WFC_STRUCT._WIDTH, a1
     ste u32t, WFC_STRUCT._HEIGHT, a2
     ste u32t, WFC_STRUCT._TILES_PTR, a3
     ste u32t, WFC_STRUCT._DATA_PTR, a4
+    ste u32t, WFC_STRUCT._TILE_COUNT, a5
 
     ret
 
@@ -93,17 +95,18 @@ sbmk "Reset"
     #   a0: Pointer to WFC_STRUCT
     # Resets all cells in the grid to their initial state (not collapsed, all tiles possible)
 
-    # Generate bitset with all tiles possible
-    mov t0, 0 # Initialize bitset
-    not t0 # Set all bits to 1 (all tiles possible)
-    sll t0, TILE_COUNT # Shift left to clear bits beyond TILE_COUNT
-    not t0 # Invert to get the correct bitset for TILE_COUNT
-
     # Load grid dimensions and data pointer
     cea a0, 0, WFC_STRUCT.SIZE
     lde u32t, t1, WFC_STRUCT._DATA_PTR
     lde u32t, t2, WFC_STRUCT._WIDTH
     lde u32t, t3, WFC_STRUCT._HEIGHT
+    lde u32t, t4, WFC_STRUCT._TILE_COUNT
+
+    # Generate bitset with all tiles possible
+    mov t0, 0 # Initialize bitset
+    not t0 # Set all bits to 1 (all tiles possible)
+    sll t0, t4 # Shift left to clear bits beyond TILE_COUNT
+    not t0 # Invert to get the correct bitset for TILE_COUNT
 
     # Calculate total number of cells
     mul t2, t3 # width * height = total cells
@@ -306,6 +309,7 @@ sbmk "Build Combined Bitset"
     # Arguments:
     #   a0: Pointer to WFC_TILE_STRUCT array
     #   a1: Bitset of possible tiles for the cell
+    #   a2: Number of tiles
     # Returns:
     #   a0: Combined bitset of possible tiles for the cell in direction NORTH
     #   a1: Combined bitset of possible tiles for the cell in direction EAST
@@ -320,7 +324,7 @@ sbmk "Build Combined Bitset"
 
     # Loop through all tiles
     @loop:
-        cmp gte, t4, TILE_COUNT
+        cmp gte, t4, a2
         jtr @done+
 
         # Check if the tile is in the possible tiles bitset
@@ -376,8 +380,9 @@ sbmk "Propagate Constraints"
     #   s10: Combined bitset of possible tiles for the cell to the east
     #   s11: Combined bitset of possible tiles for the cell to the south
     #   s12: Combined bitset of possible tiles for the cell to the west
+    #   s13: Number of tiles
 
-    vpsh s0..s12 # Save registers
+    vpsh s0..s13 # Save registers
 
     cea a0, 0, WFC_STRUCT.SIZE
     mov s0, a0 # Pointer to WFC_STRUCT
@@ -387,6 +392,7 @@ sbmk "Propagate Constraints"
     lde u32t, s4, WFC_STRUCT._HEIGHT
     lde u32t, s5, WFC_STRUCT._DATA_PTR
     lde u32t, s6, WFC_STRUCT._TILES_PTR
+    lde u32t, s13, WFC_STRUCT._TILE_COUNT
 
     # Get pointer to the cell
     mov t1, a2 # y coordinate
@@ -400,6 +406,7 @@ sbmk "Propagate Constraints"
     lde u32t, s8, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset
     mov a0, s6 # Pointer to tiles data
     mov a1, s8 # Bitset of possible tiles for the cell
+    mov a2, s13 # Number of tiles
     cal .combine_bitsets # Call combine_bitsets to get combined bitsets for all directions
     mov s9, a0 # Combined bitset for NORTH
     mov s10, a1 # Combined bitset for EAST
@@ -497,7 +504,7 @@ sbmk "Propagate Constraints"
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
 
     @skip_west:
-    vpop s0..s12 # Restore registers
+    vpop s0..s13 # Restore registers
     ret
 
 sbmk "Propagate All"
