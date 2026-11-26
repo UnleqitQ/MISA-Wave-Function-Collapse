@@ -436,6 +436,9 @@ propagate:
     mov a0, wfc_data
     mov a1, 100 # Maximum iterations
     cal WFC.propagate_until_stable
+
+    mov a0, wfc_data
+    cal WFC.quick_collapse_all
     ret
 
 sbmk "Update Entry Point"
