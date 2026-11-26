@@ -1,0 +1,613 @@
+# Wave Function Collapse Algorithm
+bmk "Constants"
+
+def TILE_COUNT 16
+
+def DIRECTION_NORTH 0
+def DIRECTION_EAST 1
+def DIRECTION_SOUTH 2
+def DIRECTION_WEST 3
+
+bmk "Structure"
+
+sbmk "Tile"
+
+WFC_TILE_STRUCT:
+    # Members
+    .weight: emb f32t 0.0 # Weight of the tile
+    .compatible: # Bitset for compatible tiles in all directions
+    .compatible_north: emb u32t 0 # Bitset for compatible tiles in the north direction
+    .compatible_east: emb u32t 0 # Bitset for compatible tiles in the east direction
+    .compatible_south: emb u32t 0 # Bitset for compatible tiles in the south direction
+    .compatible_west: emb u32t 0 # Bitset for compatible tiles in the west direction
+
+    # Offsets
+    def ._WEIGHT (.weight - WFC_TILE_STRUCT)
+    def ._COMPATIBLE (.compatible - WFC_TILE_STRUCT)
+    def ._COMPATIBLE_NORTH (.compatible_north - WFC_TILE_STRUCT)
+    def ._COMPATIBLE_EAST (.compatible_east - WFC_TILE_STRUCT)
+    def ._COMPATIBLE_SOUTH (.compatible_south - WFC_TILE_STRUCT)
+    def ._COMPATIBLE_WEST (.compatible_west - WFC_TILE_STRUCT)
+
+    def .SIZE ($ - WFC_TILE_STRUCT)
+
+sbmk "Cell"
+
+WFC_CELL_STRUCT:
+    # Members
+    .collapsed: emb u8t 0 # Flag indicating if the cell is collapsed (1) or not (0)
+    .tile: emb u8t 0 # Index of the selected tile if the cell is collapsed
+    .possible_tiles: emb u32t 0 # Bitset representing possible tiles for the cell
+
+    # Offsets
+    def ._COLLAPSED (.collapsed - WFC_CELL_STRUCT)
+    def ._TILE (.tile - WFC_CELL_STRUCT)
+    def ._POSSIBLE_TILES (.possible_tiles - WFC_CELL_STRUCT)
+
+    def .SIZE ($ - WFC_CELL_STRUCT)
+
+sbmk "Wave Function Collapse"
+
+WFC_STRUCT:
+    # Members
+    .width: emb u32t 0 # Width of the grid
+    .height: emb u32t 0 # Height of the grid
+    .data_ptr: emb u32t 0 # Pointer to the grid data (array of WFC_CELL_STRUCT)
+    .tiles_ptr: emb u32t 0 # Pointer to the tiles data (array of WFC_TILE_STRUCT)
+
+    # Offsets
+    def ._WIDTH (.width - WFC_STRUCT)
+    def ._HEIGHT (.height - WFC_STRUCT)
+    def ._DATA_PTR (.data_ptr - WFC_STRUCT)
+    def ._TILES_PTR (.tiles_ptr - WFC_STRUCT)
+
+    def .SIZE ($ - WFC_STRUCT)
+
+bmk "Functions"
+
+# Namespace
+WFC:
+
+sbmk "Initialization"
+
+.create:
+    # Arguments:
+    #   a0: Pointer to uninitialized WFC_STRUCT
+    #   a1: Width of the grid
+    #   a2: Height of the grid
+    #   a3: Pointer to array of WFC_TILE_STRUCT (tiles)
+    #   a4: Pointer to array of WFC_CELL_STRUCT (cells)
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    ste u32t, WFC_STRUCT._WIDTH, a1
+    ste u32t, WFC_STRUCT._HEIGHT, a2
+    ste u32t, WFC_STRUCT._TILES_PTR, a3
+    ste u32t, WFC_STRUCT._DATA_PTR, a4
+
+    ret
+
+sbmk "Reset"
+
+.reset:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    # Resets all cells in the grid to their initial state (not collapsed, all tiles possible)
+
+    # Generate bitset with all tiles possible
+    mov t0, 0 # Initialize bitset
+    not t0 # Set all bits to 1 (all tiles possible)
+    sll t0, TILE_COUNT # Shift left to clear bits beyond TILE_COUNT
+    not t0 # Invert to get the correct bitset for TILE_COUNT
+
+    # Load grid dimensions and data pointer
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t1, WFC_STRUCT._DATA_PTR
+    lde u32t, t2, WFC_STRUCT._WIDTH
+    lde u32t, t3, WFC_STRUCT._HEIGHT
+
+    # Calculate total number of cells
+    mul t2, t3 # width * height = total cells
+
+    # Reset each cell
+    mov t3, 0 # Cell index
+    @loop:
+        cmp gte, t3, t2
+        jtr @done+
+
+        # Calculate pointer to the current cell
+        cea t1, t3, WFC_CELL_STRUCT.SIZE
+        # Reset cell properties
+        ste u8t, WFC_CELL_STRUCT._COLLAPSED, 0 # Not collapsed
+        ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t0 # All tiles possible
+        ste u8t, WFC_CELL_STRUCT._TILE, 0 # Reset selected tile index
+        inc t3 # Move to the next cell
+        jmp @loop-
+
+    @done:
+    ret
+
+sbmk "Set Tile"
+
+.set_tile:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Index of the tile
+    #   a2: Weight of the tile (float)
+    #   a3: Bitset of compatible tiles in the north direction
+    #   a4: Bitset of compatible tiles in the east direction
+    #   a5: Bitset of compatible tiles in the south direction
+    #   a6: Bitset of compatible tiles in the west direction
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t0, WFC_STRUCT._TILES_PTR
+    cea t0, a1, WFC_TILE_STRUCT.SIZE
+    ste f32t, WFC_TILE_STRUCT._WEIGHT, a2
+    ste u32t, WFC_TILE_STRUCT._COMPATIBLE_NORTH, a3
+    ste u32t, WFC_TILE_STRUCT._COMPATIBLE_EAST, a4
+    ste u32t, WFC_TILE_STRUCT._COMPATIBLE_SOUTH, a5
+    ste u32t, WFC_TILE_STRUCT._COMPATIBLE_WEST, a6
+
+    ret
+
+sbmk "Get Cell Data"
+
+.get_cell_data:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: x coordinate of the cell
+    #   a2: y coordinate of the cell
+    # Returns:
+    #   a0: Collapsed flag (1 if collapsed, 0 if not)
+    #   a1: Possible tiles bitset
+    #   a2: Selected tile index (if collapsed)
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t0, WFC_STRUCT._WIDTH
+    lde u32t, t1, WFC_STRUCT._DATA_PTR
+    mul t0, a2 # y * width
+    add t0, a1 # y * width + x
+    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
+    add t0, t1 # pointer to the cell
+    cea t0, 0, WFC_CELL_STRUCT.SIZE
+    lde u8t, a0, WFC_CELL_STRUCT._COLLAPSED
+    lde u32t, a1, WFC_CELL_STRUCT._POSSIBLE_TILES
+    lde u8t, a2, WFC_CELL_STRUCT._TILE
+
+    ret
+
+sbmk "Get Cell"
+
+.get_cell:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: x coordinate of the cell
+    #   a2: y coordinate of the cell
+    # Returns:
+    #   a0: Pointer to the WFC_CELL_STRUCT at (x, y)
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t0, WFC_STRUCT._WIDTH
+    lde u32t, t1, WFC_STRUCT._DATA_PTR
+
+    # Calculate index and pointer to the cell
+    mov t2, a2 # y coordinate
+    mul t2, t0 # y * width
+    add t2, a1 # y * width + x
+    mul t2, WFC_CELL_STRUCT.SIZE # index * size of cell struct
+    add t2, t1 # pointer to the cell
+    mov a0, t2 # return pointer to the cell
+    jmp @done+
+
+    @out_of_bounds:
+    # Return null pointer if out of bounds
+    mov a0, 0
+
+    @done:
+
+    ret
+
+sbmk "Get Tile"
+
+.get_tile:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Index of the tile
+    # Returns:
+    #   a0: Pointer to the WFC_TILE_STRUCT at the given index
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t0, WFC_STRUCT._TILES_PTR
+
+    # Calculate pointer to the tile
+    mul a1, WFC_TILE_STRUCT.SIZE # index * size of tile struct
+    add a1, t0 # pointer to the tile
+    mov a0, a1 # return pointer to the tile
+
+    ret
+
+sbmk "Collapse Cell"
+
+.collapse_cell:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: x coordinate of the cell
+    #   a2: y coordinate of the cell
+    # Returns:
+    #   a0: 1 if the cell was successfully collapsed, 0 if it was already collapsed or out of bounds
+
+    # Local variables:
+    #   s0: Pointer to WFC_STRUCT
+    #   s1: Pointer to the grid data (array of WFC_CELL_STRUCT)
+    #   s2: Pointer to the tiles data (array of WFC_TILE_STRUCT)
+    #   s3: Pointer to the cell
+    #   s4: Number of possible tiles
+    #   s5: Randomly selected tile index
+
+    vpsh s0..s5 # Save registers
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    mov s0, a0 # Pointer to WFC_STRUCT
+    lde u32t, t0, WFC_STRUCT._WIDTH
+    lde u32t, s1, WFC_STRUCT._DATA_PTR
+    lde u32t, s2, WFC_STRUCT._TILES_PTR
+
+    # Get pointer to the cell
+    mov t1, a2 # y coordinate
+    mul t1, t0 # y * width
+    add t1, a1 # y * width + x
+    mul t1, WFC_CELL_STRUCT.SIZE # index * size of cell struct
+    add t1, s1 # pointer to the cell
+    mov s3, t1 # Pointer to the cell
+    cea s3, 0, WFC_CELL_STRUCT.SIZE # pointer to the cell struct
+    lde u8t, t0, WFC_CELL_STRUCT._COLLAPSED # Check if the cell is already collapsed
+    cmp eq, t0, 1
+    jtr @already_collapsed+
+
+    # Count the number of possible tiles
+    lde u32t, t0, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset
+    ppc s4, t0 # Count the number of set bits in the bitset
+
+    # If there are no possible tiles, return 0
+    cmp eq, s4, 0
+    jtr @no_possible_tiles+
+
+    # Randomly select a tile index from the possible tiles
+    rnd t1, 0, s4 # Random number in [0, s4)
+
+    # Find the t0-th set bit in the possible tiles bitset
+    mov t2, 1 # Bit mask
+    sll t2, t1 # Shift left to get the t1-th bit
+    pbx t3, t2, t0 # t3 now contains a bitmask with only the t1-th set bit of possible tiles
+    # Count the trailing zeros to find the index of the selected tile
+    ctz s5, t3 # s5 now contains the index of the selected tile
+
+    # Store the updated bitset with only the selected tile
+    ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t3 # Update possible tiles to only the selected tile
+    ste u8t, WFC_CELL_STRUCT._TILE, s5 # Store the selected tile index
+    ste u8t, WFC_CELL_STRUCT._COLLAPSED, 1 # Mark the cell as collapsed
+    mov a0, 1 # Return 1 to indicate successful collapse
+    jmp @done+
+
+    @already_collapsed:
+    mov a0, 0 # Return 0 to indicate the cell was already collapsed
+    jmp @done+
+
+    @no_possible_tiles:
+    mov a0, 0 # Return 0 to indicate no possible tiles
+    jmp @done+
+
+    @done:
+    vpop s0..s5 # Restore registers
+    ret
+
+sbmk "Build Combined Bitset"
+
+.combine_bitsets:
+    # Arguments:
+    #   a0: Pointer to WFC_TILE_STRUCT array
+    #   a1: Bitset of possible tiles for the cell
+    # Returns:
+    #   a0: Combined bitset of possible tiles for the cell in direction NORTH
+    #   a1: Combined bitset of possible tiles for the cell in direction EAST
+    #   a2: Combined bitset of possible tiles for the cell in direction SOUTH
+    #   a3: Combined bitset of possible tiles for the cell in direction WEST
+
+    mov t0, 0 # Initialize combined bitset for NORTH
+    mov t1, 0 # Initialize combined bitset for EAST
+    mov t2, 0 # Initialize combined bitset for SOUTH
+    mov t3, 0 # Initialize combined bitset for WEST
+    mov t4, 0 # Initialize tile index to 0
+
+    # Loop through all tiles
+    @loop:
+        cmp gte, t4, TILE_COUNT
+        jtr @done+
+
+        # Check if the tile is in the possible tiles bitset
+        mov t5, 1
+        sll t5, t4
+        and t5, a1
+        cmp eq, t5, 0
+        jtr @next_tile+
+
+        # If the tile is in the possible tiles bitset, add it to the combined bitset
+        cea a0, t4, WFC_TILE_STRUCT.SIZE
+        lde u32t, t6, WFC_TILE_STRUCT._COMPATIBLE_NORTH
+        orr t0, t6 # Add to combined bitset for NORTH
+        lde u32t, t6, WFC_TILE_STRUCT._COMPATIBLE_EAST
+        orr t1, t6 # Add to combined bitset for EAST
+        lde u32t, t6, WFC_TILE_STRUCT._COMPATIBLE_SOUTH
+        orr t2, t6 # Add to combined bitset for SOUTH
+        lde u32t, t6, WFC_TILE_STRUCT._COMPATIBLE_WEST
+        orr t3, t6 # Add to combined bitset for WEST
+
+        @next_tile:
+            inc t4 # Move to the next tile index
+            jmp @loop-
+
+    @done:
+    mov a0, t0 # Return combined bitset for NORTH
+    mov a1, t1 # Return combined bitset for EAST
+    mov a2, t2 # Return combined bitset for SOUTH
+    mov a3, t3 # Return combined bitset for WEST
+    ret
+
+sbmk "Propagate Constraints"
+
+.propagate_constraints:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: x coordinate of the cell
+    #   a2: y coordinate of the cell
+    # Returns:
+    #   a0: 1 if any neighboring cell's possible tiles were updated, 0 otherwise
+
+    # Local variables:
+    #   s0: Pointer to WFC_STRUCT
+    #   s1: X coordinate of the cell
+    #   s2: Y coordinate of the cell
+    #   s3: Width of the grid
+    #   s4: Height of the grid
+    #   s5: Pointer to the grid data (array of WFC_CELL_STRUCT)
+    #   s6: Pointer to the tiles data (array of WFC_TILE_STRUCT)
+    #   s7: Pointer to the cell
+    #   s8: Bitset of possible tiles for the cell
+    #   s9: Combined bitset of possible tiles for the cell to the north
+    #   s10: Combined bitset of possible tiles for the cell to the east
+    #   s11: Combined bitset of possible tiles for the cell to the south
+    #   s12: Combined bitset of possible tiles for the cell to the west
+
+    vpsh s0..s12 # Save registers
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    mov s0, a0 # Pointer to WFC_STRUCT
+    mov s1, a1 # X coordinate of the cell
+    mov s2, a2 # Y coordinate of the cell
+    lde u32t, s3, WFC_STRUCT._WIDTH
+    lde u32t, s4, WFC_STRUCT._HEIGHT
+    lde u32t, s5, WFC_STRUCT._DATA_PTR
+    lde u32t, s6, WFC_STRUCT._TILES_PTR
+
+    # Get pointer to the cell
+    mov t1, a2 # y coordinate
+    mul t1, s3 # y * width
+    add t1, a1 # y * width + x
+    mul t1, WFC_CELL_STRUCT.SIZE # index * size of cell struct
+    add t1, s5 # pointer to the cell
+    mov s7, t1 # Pointer to the cell
+    cea s7, 0, WFC_CELL_STRUCT.SIZE # pointer to the cell struct
+
+    lde u8t, s8, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset
+    mov a0, s8 # Move possible tiles bitset to a0 for combining
+    mov a1, s6 # Move pointer to tiles data to a1
+    cal .combine_bitsets # Call combine_bitsets to get combined bitsets for all directions
+    mov s9, a0 # Combined bitset for NORTH
+    mov s10, a1 # Combined bitset for EAST
+    mov s11, a2 # Combined bitset for SOUTH
+    mov s12, a3 # Combined bitset for WEST
+
+    # Propagate constraints to neighboring cells
+    mov a0, 0 # Initialize return value to 0 (no updates)
+    # North neighbor
+    cmp gte, s2, 1
+    jfs @skip_north+
+
+    # Get pointer to the north neighbor cell
+    mov t0, s2
+    dec t0 # y - 1
+    mul t0, s3 # (y - 1) * width
+    add t0, s1 # (y - 1) * width + x
+    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
+    add t0, s5 # pointer to the north neighbor cell
+    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the north neighbor cell struct
+    lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the north neighbor is collapsed
+    cmp eq, t1, 1
+    jtr @skip_north+
+    lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the north neighbor
+    mov t2, t1 # Store original possible tiles bitset
+    and t1, s9 # Apply the combined bitset for NORTH
+    cmp neq, t1, t2 # Check if the possible tiles bitset has changed
+    mvc a0, 1 # If changed, set return value to 1 (update occurred)
+    ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
+
+    @skip_north:
+    # East neighbor
+    mov t0, s1 # x coordinate
+    inc t0 # x + 1
+    cmp lt, t0, s3
+    jfs @skip_east+
+    # Get pointer to the east neighbor cell
+    mov t0, s1
+    inc t0 # x + 1
+    cmp lt, t0, s3
+    jfs @skip_east+
+    mov t0, s2 # y coordinate
+    mul t0, s3 # y * width
+    add t0, t0 # y * width + x
+    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
+    add t0, s5 # pointer to the east neighbor cell
+    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the east neighbor cell struct
+    lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the east neighbor is collapsed
+    cmp eq, t1, 1
+    jtr @skip_east+
+    lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the east neighbor
+    mov t2, t1 # Store original possible tiles bitset
+    and t1, s10 # Apply the combined bitset for EAST
+    cmp neq, t1, t2 # Check if the possible tiles bitset has changed
+    mvc a0, 1 # If changed, set return value to 1 (update occurred)
+    ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
+
+    @skip_east:
+    # South neighbor
+    mov t0, s2 # y coordinate
+    inc t0 # y + 1
+    cmp lt, t0, s4
+    jfs @skip_south+
+    # Get pointer to the south neighbor cell
+    mov t0, s2
+    inc t0 # y + 1
+    cmp lt, t0, s4
+    jfs @skip_south+
+    mov t0, s1 # x coordinate
+    mul t0, s3 # x * width
+    add t0, t0 # x * width + y
+    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
+    add t0, s5 # pointer to the south neighbor cell
+    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the south neighbor cell struct
+    lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the south neighbor is collapsed
+    cmp eq, t1, 1
+    jtr @skip_south+
+    lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the south neighbor
+    mov t2, t1 # Store original possible tiles bitset
+    and t1, s11 # Apply the combined bitset for SOUTH
+    cmp neq, t1, t2 # Check if the possible tiles bitset has changed
+    mvc a0, 1 # If changed, set return value to 1 (update occurred)
+    ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
+
+    @skip_south:
+    # West neighbor
+    cmp gte, s1, 1
+    jfs @skip_west+
+    # Get pointer to the west neighbor cell
+    mov t0, s1
+    dec t0 # x - 1
+    cmp gte, t0, 0
+    jfs @skip_west+
+    mov t0, s2 # y coordinate
+    mul t0, s3 # y * width
+    add t0, t0 # y * width + x
+    mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
+    add t0, s5 # pointer to the west neighbor cell
+    cea t0, 0, WFC_CELL_STRUCT.SIZE # pointer to the west neighbor cell struct
+    lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the west neighbor is collapsed
+    cmp eq, t1, 1
+    jtr @skip_west+
+    lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the west neighbor
+    mov t2, t1 # Store original possible tiles bitset
+    and t1, s12 # Apply the combined bitset for WEST
+    cmp neq, t1, t2 # Check if the possible tiles bitset has changed
+    mvc a0, 1 # If changed, set return value to 1 (update occurred)
+    ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
+
+    @skip_west:
+    vpop s0..s12 # Restore registers
+    ret
+
+sbmk "Propagate All"
+
+.propagate_all:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    # Returns:
+    #   a0: 1 if any neighboring cell's possible tiles were updated, 0 otherwise
+
+    # Local variables:
+    #   s0: Pointer to WFC_STRUCT
+    #   s1: Width of the grid
+    #   s2: Height of the grid
+    #   s3: Current x coordinate
+    #   s4: Current y coordinate
+    #   s5: Flag indicating if any updates occurred
+
+    vpsh s0..s5 # Save registers
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    mov s0, a0 # Pointer to WFC_STRUCT
+    lde u32t, s1, WFC_STRUCT._WIDTH
+    lde u32t, s2, WFC_STRUCT._HEIGHT
+    mov s3, 0 # Initialize current x coordinate
+    mov s4, 0 # Initialize current y coordinate
+    mov s5, 0 # Initialize flag indicating if any updates occurred
+
+    @y_loop:
+        cmp gte, s4, s2
+        jtr @done+
+
+        @x_loop:
+            cmp gte, s3, s1
+            jtr @next_row+
+
+            # Call propagate_constraints for the current cell
+            mov a0, s0 # Pointer to WFC_STRUCT
+            mov a1, s3 # Current x coordinate
+            mov a2, s4 # Current y coordinate
+            cal .propagate_constraints
+            cmp eq, a0, 1
+            mvc s5, 1 # If any updates occurred, set flag to 1
+
+            inc s3 # Move to the next x coordinate
+            jmp @x_loop-
+
+        @next_row:
+            mov s3, 0 # Reset x coordinate to 0
+            inc s4 # Move to the next y coordinate
+            jmp @y_loop-
+        
+    @done:
+    mov a0, s5 # Return 1 if any updates occurred, 0 otherwise
+    vpop s0..s5 # Restore registers
+    ret
+
+sbmk "Propagate Until Stable"
+
+.propagate_until_stable:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Maximum number of iterations to prevent infinite loops
+    # Returns:
+    #   a0: 1 if any neighboring cell's possible tiles were updated, 0 otherwise
+
+    # Local variables:
+    #   s0: Pointer to WFC_STRUCT
+    #   s1: Maximum number of iterations
+    #   s2: Iteration counter
+    #   s3: Flag indicating if any updates occurred in the last iteration
+
+    vpsh s0..s3 # Save registers
+
+    # Initialize local variables
+    cea a0, 0, WFC_STRUCT.SIZE
+    mov s0, a0 # Pointer to WFC_STRUCT
+    mov s1, a1 # Maximum number of iterations
+    mov s2, 0 # Initialize iteration counter
+    mov s3, 0 # Initialize flag indicating if any updates occurred in the last iteration
+
+    @loop:
+        cmp gte, s2, s1
+        jtr @done+
+
+        # Call propagate_all to propagate constraints for all cells
+        mov a0, s0 # Pointer to WFC_STRUCT
+        cal .propagate_all
+        mov s3, a0 # Store the result (1 if any updates occurred, 0 otherwise)
+
+        cmp eq, s3, 0
+        jtr @done+ # If no updates occurred, exit the loop
+
+        inc s2 # Increment iteration counter
+        jmp @loop-
+
+    @done:
+    mov a0, s3 # Return 1 if any updates occurred, 0 otherwise
+    vpop s0..s3 # Restore registers
+    ret
