@@ -255,6 +255,39 @@ sbmk "Add Compatibility"
 
     ret
 
+sbmk "Remove Compatibility"
+
+.remove_compatibility:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Index of the first tile
+    #   a2: Index of the second tile
+    #   a3: Direction relative to the first tile
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t0, WFC_STRUCT._TILES_PTR
+    add t0, WFC_TILE_STRUCT._COMPATIBLE
+    
+    cea t0, a1, WFC_TILE_STRUCT.SIZE
+    lde u32t, t1, a3
+    mov t2, 1
+    sll t2, a2 # Create bitmask for the second tile
+    not t2 # Invert to create a mask for removal
+    and t1, t2 # Remove the second tile from the compatibility bitset
+    ste u32t, a3, t1 # Store the updated compatibility bitset
+
+    mov t3, 3
+    xor t3, a3 # Get the opposite direction
+    cea t0, a2, WFC_TILE_STRUCT.SIZE
+    lde u32t, t1, t3
+    mov t2, 1
+    sll t2, a1 # Create bitmask for the first tile
+    not t2 # Invert to create a mask for removal
+    and t1, t2 # Remove the first tile from the compatibility bitset
+    ste u32t, t3, t1 # Store the updated compatibility bitset
+
+    ret
+
 sbmk "Get Cell Data"
 
 .get_cell_data:
