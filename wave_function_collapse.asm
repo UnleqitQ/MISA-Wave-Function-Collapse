@@ -145,6 +145,69 @@ sbmk "Set Tile"
 
     ret
 
+sbmk "Set Tile Compatibility"
+
+.set_tile_compatibilities:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Index of the tile
+    #   a2: Direction (0 = North, 1 = East, 2 = South, 3 = West)
+    #   a3: Bitset of compatible tiles in the specified direction
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t0, WFC_STRUCT._TILES_PTR
+    cea t0, a1, WFC_TILE_STRUCT.SIZE
+    cmp eq, a2, 0
+    jtr @north+
+
+    cmp eq, a2, 1
+    jtr @east+
+
+    cmp eq, a2, 2
+    jtr @south+
+
+    cmp eq, a2, 3
+    jtr @west+
+
+    # Default case (should not happen)
+    ret
+
+    @north:
+        ste u32t, WFC_TILE_STRUCT._COMPATIBLE_NORTH, a3
+        ret
+
+    @east:
+        ste u32t, WFC_TILE_STRUCT._COMPATIBLE_EAST, a3
+        ret
+
+    @south:
+        ste u32t, WFC_TILE_STRUCT._COMPATIBLE_SOUTH, a3
+        ret
+
+    @west:
+        ste u32t, WFC_TILE_STRUCT._COMPATIBLE_WEST, a3
+        ret
+
+sbmk "Set Tile Compatibilities"
+
+.set_tile_compatibilities_all:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Index of the tile
+    #   a2: Bitset of compatible tiles in the north direction
+    #   a3: Bitset of compatible tiles in the east direction
+    #   a4: Bitset of compatible tiles in the south direction
+    #   a5: Bitset of compatible tiles in the west direction
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t0, WFC_STRUCT._TILES_PTR
+    cea t0, a1, WFC_TILE_STRUCT.SIZE
+    ste u32t, WFC_TILE_STRUCT._COMPATIBLE_NORTH, a2
+    ste u32t, WFC_TILE_STRUCT._COMPATIBLE_EAST, a3
+    ste u32t, WFC_TILE_STRUCT._COMPATIBLE_SOUTH, a4
+    ste u32t, WFC_TILE_STRUCT._COMPATIBLE_WEST, a5
+    ret
+
 sbmk "Add Compatibility"
 
 .add_compatibility:
