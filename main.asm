@@ -526,10 +526,10 @@ _draw:
                 jtr @out_of_bounds+
                 mov a0, tiles_image # Base address of the tiles image
                 mov a3, s4 # Tile index
-                mod a3, 16 # Calculate column (0-15)
+                mod a3, 8 # Calculate column (0-7)
                 mul a3, IMAGE_WIDTH # Scale column by image width
                 mov a4, s4 # Tile index
-                div a4, 16 # Calculate row (0-15)
+                div a4, 8 # Calculate row (0-7)
                 mul a4, IMAGE_HEIGHT # Scale row by image height
                 mov a5, IMAGE_WIDTH # Width of the tile image
                 mov a6, IMAGE_HEIGHT # Height of the tile image
