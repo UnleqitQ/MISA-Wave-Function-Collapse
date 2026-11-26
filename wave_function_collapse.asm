@@ -277,7 +277,7 @@ sbmk "Collapse Cell"
     # Find the t0-th set bit in the possible tiles bitset
     mov t2, 1 # Bit mask
     sll t2, t1 # Shift left to get the t1-th bit
-    pbx t3, t2, t0 # t3 now contains a bitmask with only the t1-th set bit of possible tiles
+    pbd t3, t2, t0 # t3 now contains a bitmask with only the t1-th set bit of possible tiles
     # Count the trailing zeros to find the index of the selected tile
     ctz s5, t3 # s5 now contains the index of the selected tile
 
