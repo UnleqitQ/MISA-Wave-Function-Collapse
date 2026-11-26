@@ -152,6 +152,37 @@ sbmk "Set Tile"
 
     ret
 
+sbmk "Add Compatibility"
+
+.add_compatibility:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Index of the first tile
+    #   a2: Index of the second tile
+    #   a3: Direction relative to the first tile
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t0, WFC_STRUCT._TILES_PTR
+    add t0, WFC_TILE_STRUCT._COMPATIBLE
+    
+    cea t0, a1, WFC_TILE_STRUCT.SIZE
+    lde u32t, t1, a3
+    mov t2, 1
+    sll t2, a2 # Create bitmask for the second tile
+    orr t1, t2 # Add the second tile to the compatibility bitset
+    ste u32t, a3, t1 # Store the updated compatibility bitset
+
+    mov t3, 3
+    xor t3, a3 # Get the opposite direction
+    cea t0, a2, WFC_TILE_STRUCT.SIZE
+    lde u32t, t1, t3
+    mov t2, 1
+    sll t2, a1 # Create bitmask for the first tile
+    orr t1, t2 # Add the first tile to the compatibility bitset
+    ste u32t, t3, t1 # Store the updated compatibility bitset
+
+    ret
+
 sbmk "Get Cell Data"
 
 .get_cell_data:
