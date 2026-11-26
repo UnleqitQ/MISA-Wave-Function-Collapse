@@ -1,4 +1,5 @@
 include "wave_function_collapse.asm"
+include "rule_builder.asm"
 
 bmk "Main"
 
@@ -14,165 +15,324 @@ tiles_data: res u8t (TILE_COUNT * WFC_TILE_STRUCT.SIZE)
 def IMAGE_WIDTH 9
 def IMAGE_HEIGHT 9
 
-tiles_image: emb file "assets/tiles.png"
+tiles_image: emb file "assets/circuit_tiles.png"
+
+def EDGE_TYPE_WIRE 0
+def EDGE_TYPE_CHIP_LEFT 1
+def EDGE_TYPE_CHIP_RIGHT 2
+def EDGE_TYPE_CHIP 3
+def EDGE_TYPE_EMPTY 4
+
+def EDGE_COUNT 5
+
+rule_tiles: res u8t (TILE_COUNT * RULE_TILE_STRUCT.SIZE)
+edge_mapping: res u8t EDGE_COUNT # Mapping of edges to their mirrored counterparts
+reverse_edge_mapping: res u32t (EDGE_COUNT * 4) # Reverse mapping of edges to their corresponding tile indices for each direction
+rule_builder: res u8t RULE_BUILDER_STRUCT.SIZE
 
 sbmk "Prepare Tiles"
 prepare_tiles:
     # Prepare the tiles data with weights and compatibility
     # This function will be called before starting the WFC algorithm
     # Tiles:
-    #  0: Empty (weight 1.0)
-    #  1: NE (weight 1.0)
-    #  2: SE (weight 1.0)
-    #  3: SW (weight 1.0)
-    #  4: NW (weight 1.0)
-    #  5: NS (weight 1.0)
-    #  6: EW (weight 1.0)
-    #  7: NSE (weight 1.0)
-    #  8: SEW (weight 1.0)
-    #  9: NSW (weight 1.0)
-    #  10: NEW (weight 1.0)
-    #  11: NSEW (weight 0.5)
-    #  12: NSEW (weight 0.5)
+    #  0: Empty
+    
+    #  1: N: Wire, E: Chip_Right, S: Chip, W: Chip_Left
+    #  2: N: Chip_Left, E: Wire, S: Chip_Right, W: Chip
+    #  3: N: Chip, E: Chip_Left, S: Wire, W: Chip_Right
+    #  4: N: Chip_Right, E: Chip, S: Chip_Left, W: Wire
+    
+    #  5: N: Wire, E: Empty, S: Empty, W: Empty
+    #  6: N: Empty, E: Wire, S: Empty, W: Empty
+    #  7: N: Empty, E: Empty, S: Wire, W: Empty
+    #  8: N: Empty, E: Empty, S: Empty, W: Wire
+    #  9: N: Wire, E: Empty, S: Wire, W: Empty
+    # 10: N: Empty, E: Wire, S: Empty, W: Wire
+    
+    # 11: N: Chip_Right, E: Chip_Left, S: Empty, W: Empty
+    # 12: N: Empty, E: Chip_Right, S: Chip_Left, W: Empty
+    # 13: N: Empty, E: Empty, S: Chip_Right, W: Chip_Left
+    # 14: N: Chip_Left, E: Empty, S: Empty, W: Chip_Right
+    
+    # 15: N: Wire, E: Wire, S: Empty, W: Empty
+    # 16: N: Empty, E: Wire, S: Wire, W: Empty
+    # 17: N: Empty, E: Empty, S: Wire, W: Wire
+    # 18: N: Wire, E: Empty, S: Empty, W: Wire
+    # 19: N: Wire, E: Wire, S: Wire, W: Wire
+    # 20: N: Wire, E: Wire, S: Wire, W: Wire
+    # 21: N: Wire, E: Empty, S: Wire, W: Empty
+    # 22: N: Empty, E: Wire, S: Empty, W: Wire
+    
+    # 23: N: Chip, E: Chip_Left, S: Empty, W: Chip_Right
+    # 24: N: Chip_Right, E: Chip, S: Chip_Left, W: Empty
+    # 25: N: Empty, E: Chip_Right, S: Chip, W: Chip_Left
+    # 26: N: Chip_Left, E: Empty, S: Chip_Right, W: Chip
+    
+    # 27: N: Chip, E: Chip, S: Chip, W: Chip
+    # 28: N: Chip_Left, E: Chip_Right, S: Chip_Left, W: Chip_Right
+    # 29: N: Chip_Right, E: Chip_Left, S: Chip_Right, W: Chip_Left
 
-    def NORTH_TRUE 0b11_0111_01_0110_0
-    def NORTH_FALSE 0b00_1000_10_1001_1
-    def EAST_TRUE 0b11_1110_10_1100_0
-    def EAST_FALSE 0b00_0001_01_0011_1
-    def SOUTH_TRUE 0b11_1101_01_1001_0
-    def SOUTH_FALSE 0b00_0010_10_0110_1
-    def WEST_TRUE 0b11_1011_10_0011_0
-    def WEST_FALSE 0b00_0100_01_1100_1
+    # Set tiles
+    mov s0, 0 # Tile index
+    @loop_tiles:
+        cmp gte, s0, TILE_COUNT
+        jtr @done_res+
 
-    # Set tile 0: Empty
-    mov a0, wfc_data
-    mov a1, 0 # Tile index
-    mov a2, 1.0 # Weight
-    mov a3, NORTH_FALSE
-    mov a4, EAST_FALSE
-    mov a5, SOUTH_FALSE
-    mov a6, WEST_FALSE
-    cal WFC.set_tile
+        mov a0, wfc_data
+        mov a1, s0 # Tile index
+        mov a2, 1.0 # Weight
+        mov a3, 0
+        mov a4, 0
+        mov a5, 0
+        mov a6, 0
+        cal WFC.set_tile
+        inc s0
+        jmp @loop_tiles-
 
-    # Set tile 1: NE
-    mov a0, wfc_data
-    mov a1, 1 # Tile index
-    mov a2, 1.0 # Weight
-    mov a3, NORTH_TRUE
-    mov a4, EAST_TRUE
-    mov a5, SOUTH_FALSE
-    mov a6, WEST_FALSE
-    cal WFC.set_tile
+    @done_res:
 
-    # Set tile 2: SE
-    mov a0, wfc_data
-    mov a1, 2 # Tile index
-    mov a2, 1.0 # Weight
-    mov a3, NORTH_FALSE
-    mov a4, EAST_TRUE
-    mov a5, SOUTH_TRUE
-    mov a6, WEST_FALSE
-    cal WFC.set_tile
+    # Initialize rule builder
+    mov a0, rule_builder
+    mov a1, TILE_COUNT
+    mov a2, rule_tiles
+    mov a3, EDGE_COUNT
+    mov a4, edge_mapping
+    mov a5, reverse_edge_mapping
+    cal RULE_BUILDER.create
 
-    # Set tile 3: SW
-    mov a0, wfc_data
-    mov a1, 3 # Tile index
-    mov a2, 1.0 # Weight
-    mov a3, NORTH_FALSE
-    mov a4, EAST_FALSE
-    mov a5, SOUTH_TRUE
-    mov a6, WEST_TRUE
-    cal WFC.set_tile
+    # Initialize edge mapping (mirrored edges) to identity mapping
+    mov a0, rule_builder
+    cal RULE_BUILDER.initialize_mapping_identity
 
-    # Set tile 4: NW
-    mov a0, wfc_data
-    mov a1, 4 # Tile index
-    mov a2, 1.0 # Weight
-    mov a3, NORTH_TRUE
-    mov a4, EAST_FALSE
-    mov a5, SOUTH_FALSE
-    mov a6, WEST_TRUE
-    cal WFC.set_tile
+    # Mirror special edges
+    mov a0, rule_builder
+    mov a1, EDGE_TYPE_CHIP_LEFT
+    mov a2, EDGE_TYPE_CHIP_RIGHT
+    mov a3, 1 # Bidirectional mapping
+    cal RULE_BUILDER.set_edge_type_mapping
 
-    # Set tile 5: NS
-    mov a0, wfc_data
-    mov a1, 5 # Tile index
-    mov a2, 1.0 # Weight
-    mov a3, NORTH_TRUE
-    mov a4, EAST_FALSE
-    mov a5, SOUTH_TRUE
-    mov a6, WEST_FALSE
-    cal WFC.set_tile
+    # Set up tiles
+    mov a0, rule_builder
 
-    # Set tile 6: EW
-    mov a0, wfc_data
-    mov a1, 6 # Tile index
-    mov a2, 1.0 # Weight
-    mov a3, NORTH_FALSE
-    mov a4, EAST_TRUE
-    mov a5, SOUTH_FALSE
-    mov a6, WEST_TRUE
-    cal WFC.set_tile
+    mov a1, 0
+    mov a2, EDGE_TYPE_EMPTY
+    mov a3, EDGE_TYPE_EMPTY
+    mov a4, EDGE_TYPE_EMPTY
+    mov a5, EDGE_TYPE_EMPTY
+    cal RULE_BUILDER.set_tile_edge_types
 
-    # Set tile 7: NSE
-    mov a0, wfc_data
-    mov a1, 7 # Tile index
-    mov a2, 1.0 # Weight
-    mov a3, NORTH_TRUE
-    mov a4, EAST_TRUE
-    mov a5, SOUTH_TRUE
-    mov a6, WEST_FALSE
-    cal WFC.set_tile
+    mov a1, 1
+    mov a2, EDGE_TYPE_WIRE
+    mov a3, EDGE_TYPE_CHIP_RIGHT
+    mov a4, EDGE_TYPE_CHIP
+    mov a5, EDGE_TYPE_CHIP_LEFT
+    cal RULE_BUILDER.set_tile_edge_types
 
-    # Set tile 8: SEW
-    mov a0, wfc_data
-    mov a1, 8 # Tile index
-    mov a2, 1.0 # Weight
-    mov a3, NORTH_FALSE
-    mov a4, EAST_TRUE
-    mov a5, SOUTH_TRUE
-    mov a6, WEST_TRUE
-    cal WFC.set_tile
+    mov a1, 2
+    mov a2, EDGE_TYPE_CHIP_LEFT
+    mov a3, EDGE_TYPE_WIRE
+    mov a4, EDGE_TYPE_CHIP_RIGHT
+    mov a5, EDGE_TYPE_CHIP
+    cal RULE_BUILDER.set_tile_edge_types
 
-    # Set tile 9: NSW
-    mov a0, wfc_data
-    mov a1, 9 # Tile index
-    mov a2, 1.0 # Weight
-    mov a3, NORTH_TRUE
-    mov a4, EAST_FALSE
-    mov a5, SOUTH_TRUE
-    mov a6, WEST_TRUE
-    cal WFC.set_tile
+    mov a1, 3
+    mov a2, EDGE_TYPE_CHIP
+    mov a3, EDGE_TYPE_CHIP_LEFT
+    mov a4, EDGE_TYPE_WIRE
+    mov a5, EDGE_TYPE_CHIP_RIGHT
+    cal RULE_BUILDER.set_tile_edge_types
 
-    # Set tile 10: NEW
-    mov a0, wfc_data
-    mov a1, 10 # Tile index
-    mov a2, 1.0 # Weight
-    mov a3, NORTH_TRUE
-    mov a4, EAST_TRUE
-    mov a5, SOUTH_FALSE
-    mov a6, WEST_TRUE
-    cal WFC.set_tile
+    mov a1, 4
+    mov a2, EDGE_TYPE_CHIP_RIGHT
+    mov a3, EDGE_TYPE_CHIP
+    mov a4, EDGE_TYPE_CHIP_LEFT
+    mov a5, EDGE_TYPE_WIRE
+    cal RULE_BUILDER.set_tile_edge_types
 
-    # Set tile 11: NSEW
-    mov a0, wfc_data
-    mov a1, 11 # Tile index
-    mov a2, 0.5 # Weight
-    mov a3, NORTH_TRUE
-    mov a4, EAST_TRUE
-    mov a5, SOUTH_TRUE
-    mov a6, WEST_TRUE
-    cal WFC.set_tile
+    mov a1, 5
+    mov a2, EDGE_TYPE_WIRE
+    mov a3, EDGE_TYPE_EMPTY
+    mov a4, EDGE_TYPE_EMPTY
+    mov a5, EDGE_TYPE_EMPTY
+    cal RULE_BUILDER.set_tile_edge_types
 
-    # Set tile 12: NSEW
-    mov a0, wfc_data
-    mov a1, 12 # Tile index
-    mov a2, 0.5 # Weight
-    mov a3, NORTH_TRUE
-    mov a4, EAST_TRUE
-    mov a5, SOUTH_TRUE
-    mov a6, WEST_TRUE
-    cal WFC.set_tile
+    mov a1, 6
+    mov a2, EDGE_TYPE_EMPTY
+    mov a3, EDGE_TYPE_WIRE
+    mov a4, EDGE_TYPE_EMPTY
+    mov a5, EDGE_TYPE_EMPTY
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 7
+    mov a2, EDGE_TYPE_EMPTY
+    mov a3, EDGE_TYPE_EMPTY
+    mov a4, EDGE_TYPE_WIRE
+    mov a5, EDGE_TYPE_EMPTY
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 8
+    mov a2, EDGE_TYPE_EMPTY
+    mov a3, EDGE_TYPE_EMPTY
+    mov a4, EDGE_TYPE_EMPTY
+    mov a5, EDGE_TYPE_WIRE
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 9
+    mov a2, EDGE_TYPE_WIRE
+    mov a3, EDGE_TYPE_EMPTY
+    mov a4, EDGE_TYPE_WIRE
+    mov a5, EDGE_TYPE_EMPTY
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 10
+    mov a2, EDGE_TYPE_EMPTY
+    mov a3, EDGE_TYPE_WIRE
+    mov a4, EDGE_TYPE_EMPTY
+    mov a5, EDGE_TYPE_WIRE
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 11
+    mov a2, EDGE_TYPE_CHIP_RIGHT
+    mov a3, EDGE_TYPE_CHIP_LEFT
+    mov a4, EDGE_TYPE_EMPTY
+    mov a5, EDGE_TYPE_EMPTY
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 12
+    mov a2, EDGE_TYPE_EMPTY
+    mov a3, EDGE_TYPE_CHIP_RIGHT
+    mov a4, EDGE_TYPE_CHIP_LEFT
+    mov a5, EDGE_TYPE_EMPTY
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 13
+    mov a2, EDGE_TYPE_EMPTY
+    mov a3, EDGE_TYPE_EMPTY
+    mov a4, EDGE_TYPE_CHIP_RIGHT
+    mov a5, EDGE_TYPE_CHIP_LEFT
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 14
+    mov a2, EDGE_TYPE_CHIP_LEFT
+    mov a3, EDGE_TYPE_EMPTY
+    mov a4, EDGE_TYPE_EMPTY
+    mov a5, EDGE_TYPE_CHIP_RIGHT
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 15
+    mov a2, EDGE_TYPE_WIRE
+    mov a3, EDGE_TYPE_WIRE
+    mov a4, EDGE_TYPE_EMPTY
+    mov a5, EDGE_TYPE_EMPTY
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 16
+    mov a2, EDGE_TYPE_EMPTY
+    mov a3, EDGE_TYPE_WIRE
+    mov a4, EDGE_TYPE_WIRE
+    mov a5, EDGE_TYPE_EMPTY
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 17
+    mov a2, EDGE_TYPE_EMPTY
+    mov a3, EDGE_TYPE_EMPTY
+    mov a4, EDGE_TYPE_WIRE
+    mov a5, EDGE_TYPE_WIRE
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 18
+    mov a2, EDGE_TYPE_WIRE
+    mov a3, EDGE_TYPE_EMPTY
+    mov a4, EDGE_TYPE_EMPTY
+    mov a5, EDGE_TYPE_WIRE
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 19
+    mov a2, EDGE_TYPE_WIRE
+    mov a3, EDGE_TYPE_WIRE
+    mov a4, EDGE_TYPE_WIRE
+    mov a5, EDGE_TYPE_WIRE
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 20
+    mov a2, EDGE_TYPE_WIRE
+    mov a3, EDGE_TYPE_WIRE
+    mov a4, EDGE_TYPE_WIRE
+    mov a5, EDGE_TYPE_WIRE
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 21
+    mov a2, EDGE_TYPE_WIRE
+    mov a3, EDGE_TYPE_EMPTY
+    mov a4, EDGE_TYPE_WIRE
+    mov a5, EDGE_TYPE_EMPTY
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 22
+    mov a2, EDGE_TYPE_EMPTY
+    mov a3, EDGE_TYPE_WIRE
+    mov a4, EDGE_TYPE_EMPTY
+    mov a5, EDGE_TYPE_WIRE
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 23
+    mov a2, EDGE_TYPE_CHIP
+    mov a3, EDGE_TYPE_CHIP_LEFT
+    mov a4, EDGE_TYPE_EMPTY
+    mov a5, EDGE_TYPE_CHIP_RIGHT
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 24
+    mov a2, EDGE_TYPE_CHIP_RIGHT
+    mov a3, EDGE_TYPE_CHIP
+    mov a4, EDGE_TYPE_CHIP_LEFT
+    mov a5, EDGE_TYPE_EMPTY
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 25
+    mov a2, EDGE_TYPE_EMPTY
+    mov a3, EDGE_TYPE_CHIP_RIGHT
+    mov a4, EDGE_TYPE_CHIP
+    mov a5, EDGE_TYPE_CHIP_LEFT
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 26
+    mov a2, EDGE_TYPE_CHIP_LEFT
+    mov a3, EDGE_TYPE_EMPTY
+    mov a4, EDGE_TYPE_CHIP_RIGHT
+    mov a5, EDGE_TYPE_CHIP
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 27
+    mov a2, EDGE_TYPE_CHIP
+    mov a3, EDGE_TYPE_CHIP
+    mov a4, EDGE_TYPE_CHIP
+    mov a5, EDGE_TYPE_CHIP
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 28
+    mov a2, EDGE_TYPE_CHIP_LEFT
+    mov a3, EDGE_TYPE_CHIP_RIGHT
+    mov a4, EDGE_TYPE_CHIP_LEFT
+    mov a5, EDGE_TYPE_CHIP_RIGHT
+    cal RULE_BUILDER.set_tile_edge_types
+
+    mov a1, 29
+    mov a2, EDGE_TYPE_CHIP_RIGHT
+    mov a3, EDGE_TYPE_CHIP_LEFT
+    mov a4, EDGE_TYPE_CHIP_RIGHT
+    mov a5, EDGE_TYPE_CHIP_LEFT
+    cal RULE_BUILDER.set_tile_edge_types
+
+    # Build reverse edge mapping for efficient constraint propagation
+    mov a0, rule_builder
+    cal RULE_BUILDER.build_reverse_edge_mapping
+
+    # Apply the rules to the WFC_STRUCT
+    mov a0, rule_builder
+    mov a1, wfc_data
+    cal RULE_BUILDER.apply
+
     ret
 
 
@@ -328,10 +488,10 @@ _draw:
                 jtr @out_of_bounds+
                 mov a0, tiles_image # Base address of the tiles image
                 mov a3, s4 # Tile index
-                mod a3, 4 # Calculate column (0-3)
+                mod a3, 16 # Calculate column (0-15)
                 mul a3, IMAGE_WIDTH # Scale column by image width
                 mov a4, s4 # Tile index
-                div a4, 4 # Calculate row (0-3)
+                div a4, 16 # Calculate row (0-15)
                 mul a4, IMAGE_HEIGHT # Scale row by image height
                 mov a5, IMAGE_WIDTH # Width of the tile image
                 mov a6, IMAGE_HEIGHT # Height of the tile image
