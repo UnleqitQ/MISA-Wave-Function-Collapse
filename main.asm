@@ -371,6 +371,57 @@ prepare_tiles:
     mov a2, 26
     cal WFC.remove_compatibility
 
+    mov a1, 11
+    mov a3, DIRECTION_NORTH
+    mov a2, 12
+    cal WFC.remove_compatibility
+    mov a2, 28
+    cal WFC.remove_compatibility
+    mov a3, DIRECTION_EAST
+    mov a2, 13
+    cal WFC.remove_compatibility
+    mov a2, 28
+    cal WFC.remove_compatibility
+
+    mov a1, 12
+    mov a3, DIRECTION_SOUTH
+    mov a2, 29
+    cal WFC.remove_compatibility
+    mov a3, DIRECTION_EAST
+    mov a2, 13
+    cal WFC.remove_compatibility
+    mov a2, 29
+    cal WFC.remove_compatibility
+
+    mov a1, 13
+    mov a3, DIRECTION_SOUTH
+    mov a2, 14
+    cal WFC.remove_compatibility
+    mov a2, 28
+    cal WFC.remove_compatibility
+    mov a3, DIRECTION_WEST
+    mov a2, 28
+    cal WFC.remove_compatibility
+
+    mov a1, 14
+    mov a3, DIRECTION_NORTH
+    mov a2, 29
+    cal WFC.remove_compatibility
+    mov a3, DIRECTION_WEST
+    mov a2, 29
+    cal WFC.remove_compatibility
+
+    mov a1, 28
+    mov a2, 29
+    mov a3, DIRECTION_NORTH
+    cal WFC.remove_compatibility
+    mov a3, DIRECTION_EAST
+    cal WFC.remove_compatibility
+    mov a3, DIRECTION_SOUTH
+    cal WFC.remove_compatibility
+    mov a3, DIRECTION_WEST
+    cal WFC.remove_compatibility
+
     ret
 
 
