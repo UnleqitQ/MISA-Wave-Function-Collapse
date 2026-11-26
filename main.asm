@@ -3,8 +3,8 @@ include "rule_builder.asm"
 
 bmk "Main"
 
-def WIDTH 25
-def HEIGHT 25
+def WIDTH 35
+def HEIGHT 26
 def CELL_COUNT (WIDTH * HEIGHT)
 def TILE_COUNT 30
 
@@ -26,6 +26,7 @@ def EDGE_TYPE_EMPTY 4
 
 def EDGE_COUNT 5
 
+res u8t (16 - ($ & 0xF)) # Padding to align to 16 bytes
 rule_tiles: res u8t (TILE_COUNT * RULE_TILE_STRUCT.SIZE)
 edge_mapping: res u8t EDGE_COUNT # Mapping of edges to their mirrored counterparts
 reverse_edge_mapping: res u32t (EDGE_COUNT * 4) # Reverse mapping of edges to their corresponding tile indices for each direction
@@ -37,24 +38,24 @@ prepare_tiles:
     # This function will be called before starting the WFC algorithm
     # Tiles:
     #  0: Empty
-    
+
     #  1: N: Wire, E: Chip_Right, S: Chip, W: Chip_Left
     #  2: N: Chip_Left, E: Wire, S: Chip_Right, W: Chip
     #  3: N: Chip, E: Chip_Left, S: Wire, W: Chip_Right
     #  4: N: Chip_Right, E: Chip, S: Chip_Left, W: Wire
-    
+
     #  5: N: Wire, E: Empty, S: Empty, W: Empty
     #  6: N: Empty, E: Wire, S: Empty, W: Empty
     #  7: N: Empty, E: Empty, S: Wire, W: Empty
     #  8: N: Empty, E: Empty, S: Empty, W: Wire
     #  9: N: Wire, E: Empty, S: Wire, W: Empty
     # 10: N: Empty, E: Wire, S: Empty, W: Wire
-    
+
     # 11: N: Chip_Right, E: Chip_Left, S: Empty, W: Empty
     # 12: N: Empty, E: Chip_Right, S: Chip_Left, W: Empty
     # 13: N: Empty, E: Empty, S: Chip_Right, W: Chip_Left
     # 14: N: Chip_Left, E: Empty, S: Empty, W: Chip_Right
-    
+
     # 15: N: Wire, E: Wire, S: Empty, W: Empty
     # 16: N: Empty, E: Wire, S: Wire, W: Empty
     # 17: N: Empty, E: Empty, S: Wire, W: Wire
@@ -63,12 +64,12 @@ prepare_tiles:
     # 20: N: Wire, E: Wire, S: Wire, W: Wire
     # 21: N: Wire, E: Empty, S: Wire, W: Empty
     # 22: N: Empty, E: Wire, S: Empty, W: Wire
-    
+
     # 23: N: Chip, E: Chip_Left, S: Empty, W: Chip_Right
     # 24: N: Chip_Right, E: Chip, S: Chip_Left, W: Empty
     # 25: N: Empty, E: Chip_Right, S: Chip, W: Chip_Left
     # 26: N: Chip_Left, E: Empty, S: Chip_Right, W: Chip
-    
+
     # 27: N: Chip, E: Chip, S: Chip, W: Chip
     # 28: N: Chip_Left, E: Chip_Right, S: Chip_Left, W: Chip_Right
     # 29: N: Chip_Right, E: Chip_Left, S: Chip_Right, W: Chip_Left
@@ -91,43 +92,6 @@ prepare_tiles:
         jmp @loop_tiles-
 
     @done_res:
-
-    mov a0, wfc_data
-    mov a2, 0.0 # Weight
-
-    mov a1, 1
-    cal WFC.set_tile_weight
-    mov a1, 2
-    cal WFC.set_tile_weight
-    mov a1, 3
-    cal WFC.set_tile_weight
-    mov a1, 4
-    cal WFC.set_tile_weight
-
-    mov a1, 11
-    cal WFC.set_tile_weight
-    mov a1, 12
-    cal WFC.set_tile_weight
-    mov a1, 13
-    cal WFC.set_tile_weight
-    mov a1, 14
-
-    mov a1, 23
-    cal WFC.set_tile_weight
-    mov a1, 24
-    cal WFC.set_tile_weight
-    mov a1, 25
-    cal WFC.set_tile_weight
-    mov a1, 26
-    cal WFC.set_tile_weight
-
-    mov a1, 27
-    cal WFC.set_tile_weight
-    mov a1, 28
-    cal WFC.set_tile_weight
-    mov a1, 29
-    cal WFC.set_tile_weight
-
 
     # Initialize rule builder
     mov a0, rule_builder
@@ -442,6 +406,7 @@ sbmk "Update Entry Point"
 last_update: emb f32t 0.0
 auto_update: emb u8t 0 # 1 for auto-update enabled, 0 for disabled
 auto_speed: emb i16t 0 # Speed of auto-update, delay is 0.1s * 0.1 ^ (auto_speed / 5)
+iterations_per_update: emb u8t 1 # Number of iterations to perform per update
 
 _update:
     lod u8t, t0, auto_update
@@ -466,9 +431,17 @@ _update:
     str f32t, last_update, a0 # Update last_update
 
     # Collapse a single cell and propagate constraints
-    cal collapse
-    yield
-    cal propagate
+    lod u8t, s0, iterations_per_update
+    @iteration_loop:
+        cmp eq, s0, 0
+        jtr @done_iterations+
+
+        cal collapse
+        cal propagate
+
+        dec s0
+        jmp @iteration_loop-
+    @done_iterations:
 
     @skip_update:
     exit
