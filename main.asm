@@ -599,7 +599,258 @@ sbmk "Propagate Until Stable"
     vpop s0..s3 # Restore registers
     ret
 
+sbmk "Get Min Entropy Cell"
+
+.get_min_entropy_cell:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    # Returns:
+    #   a0: x coordinate of the cell with minimum entropy
+    #   a1: y coordinate of the cell with minimum entropy
+    #   a2: Minimum entropy value (number of possible tiles)
+    #   a3: Number of cells with the same minimum entropy (for tie-breaking)
+
+    # Local variables:
+    #   s0: Pointer to grid data (array of WFC_CELL_STRUCT)
+    #   s1: Width of the grid
+    #   s2: Height of the grid
+    #   s3: Number of cells in the grid
+    #   s4: Current index
+    #   s5: Minimum entropy value found so far
+    #   s6: Index of the cell with minimum entropy
+    #   s7: Count of cells with the same minimum entropy (for tie-breaking)
+
+    vpsh s0..s7 # Save registers
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, s0, WFC_STRUCT._DATA_PTR
+    lde u32t, s1, WFC_STRUCT._WIDTH
+    lde u32t, s2, WFC_STRUCT._HEIGHT
+    mov s3, s1 # Number of cells in the grid
+    mul s3, s2 # width * height = total cells
+    mov s4, 0 # Initialize current index
+    mov s5, 0xFFFF # That is way more than anything possible
+    mov s6, -1 # Initialize index of the cell with minimum entropy
+    mov s7, 0 # Initialize count of cells with the same minimum entropy
+
+    @loop:
+        cmp gte, s4, s3
+        jtr @done+
+
+        # Get pointer to the current cell
+        cea s0, s4, WFC_CELL_STRUCT.SIZE
+
+        # Check if the cell is collapsed
+        lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED
+        cmp eq, t1, 1
+        jtr @next_cell+ # Skip if the cell is collapsed
+
+        # Count the number of possible tiles (entropy)
+        lde u32t, t2, WFC_CELL_STRUCT._POSSIBLE_TILES
+        ppc t3, t2 # Count the number of set bits in the bitset
+
+        # Update minimum entropy and index if necessary
+        cmp eq, t3, s5
+        mov t0, 0 # If not equal, do not increment count of cells with the same minimum entropy
+        mvc t0, 1 # If equal, increment count of cells with the same minimum entropy
+        add s7, t0 # Update count of cells with the same minimum entropy
+        cmp gte, t3, s5
+        jtr @next_cell+ # Skip if current entropy is not less than minimum found so far
+
+        # Update minimum entropy and index
+        mov s5, t3 # Update minimum entropy
+        mov s6, s4 # Update index of the cell with minimum entropy
+        mov s7, 1 # Update count of cells with the same minimum entropy
+
+        @next_cell:
+            inc s4 # Increment current index
+            jmp @loop-
+
+    @done:
+    mov a2, s5 # Return minimum entropy value
+    cmp eq, s6, -1
+    jtr @no_cell_found+
+    # Calculate x and y coordinates of the cell with minimum entropy
+    mov a0, s6 # Index of the cell with minimum entropy
+    mod a0, s1 # x coordinate = index % width
+    mov a1, s6 # Index of the cell with minimum entropy
+    div a1, s1 # y coordinate = index / width
+    jmp @done_return+
+
+    @no_cell_found:
+    # If no cell found, return -1 for x and y coordinates
+    mov a0, -1 # x coordinate
+    mov a1, -1 # y coordinate
+    mov a3, 0 # No cells with minimum entropy
+
+    @done_return:
+    vpop s0..s7 # Restore registers
+    ret
+
+sbmk "Select Cell With Entropy"
+
+.select_cell_with_entropy:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Entropy value to match
+    #   a2: Offset for tie-breaking (0 for first match, 1 for second match, etc.)
+    # Returns:
+    #   a0: x coordinate of the selected cell
+    #   a1: y coordinate of the selected cell
+
+    # Local variables:
+    #   s0: Pointer to grid data (array of WFC_CELL_STRUCT)
+    #   s1: Width of the grid
+    #   s2: Height of the grid
+    #   s3: Number of cells in the grid
+    #   s4: Current index
+    #   s5: Entropy value to match
+    #   s6: Skip count left for tie-breaking
+
+    vpsh s0..s6 # Save registers
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, s0, WFC_STRUCT._DATA_PTR
+    lde u32t, s1, WFC_STRUCT._WIDTH
+    lde u32t, s2, WFC_STRUCT._HEIGHT
+    mov s3, s1 # Number of cells in the grid
+    mul s3, s2 # width * height = total cells
+    mov s4, 0 # Initialize current index
+    mov s5, a1 # Entropy value to match
+    mov s6, a2 # Initialize skip count left for tie-breaking
+
+    # Loop through all cells to find the one with the specified entropy
+    @loop:
+        cmp gte, s4, s3
+        jtr @not_found+
+
+        # Get pointer to the current cell
+        cea s0, s4, WFC_CELL_STRUCT.SIZE
+        # Check if the cell is collapsed
+        lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED
+        cmp eq, t1, 1
+        jtr @next_cell+ # Skip if the cell is collapsed
+
+        # Count the number of possible tiles (entropy)
+        lde u32t, t2, WFC_CELL_STRUCT._POSSIBLE_TILES
+        ppc t3, t2 # Count the number of set bits in the bitset
+        cmp neq, t3, s5
+        jtr @next_cell+ # Skip if the entropy does not match
+
+        # If the entropy matches, check if we need to skip this cell for tie-breaking
+        cmp eq, s6, 0
+        jtr @found_cell+ # If no skips left, we found the cell
+        dec s6 # Decrement skip count
+        jmp @next_cell+
+
+        @next_cell:
+            inc s4 # Increment current index
+            jmp @loop-
+
+    @found_cell:
+    # Calculate x and y coordinates of the selected cell
+    mov a0, s4 # Index of the selected cell
+    mod a0, s1 # x coordinate = index % width
+    mov a1, s4 # Index of the selected cell
+    div a1, s1 # y coordinate = index / width
+    jmp @done_return+
+
+    @not_found:
+    # If no cell found, return -1 for x and y coordinates
+    mov a0, -1 # x coordinate
+    mov a1, -1 # y coordinate
+    
+    @done_return:
+    vpop s0..s6 # Restore registers
+    ret
+
+sbmk "Find All Cells With Minimum Entropy"
+
+.find_all_cells_with_min_entropy:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Pointer to an array to store the indices of cells with minimum entropy
+    #   a2: Maximum number of indices to store in the array
+    # Returns:
+    #   a0: Minimum entropy value (number of possible tiles)
+    #   a1: Number of cells with the same minimum entropy
+
+    # Local variables:
+    #   s0: Pointer to grid data (array of WFC_CELL_STRUCT)
+    #   s1: Width of the grid
+    #   s2: Height of the grid
+    #   s3: Number of cells in the grid
+    #   s4: Current index
+    #   s5: Minimum entropy value found so far
+    #   s6: Count of cells with the same minimum entropy
+    #   s7: Pointer to the output array for storing indices of cells with minimum entropy
+    #   s8: Maximum number of indices to store in the output array
+
+    vpsh s0..s8 # Save registers
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, s0, WFC_STRUCT._DATA_PTR
+    lde u32t, s1, WFC_STRUCT._WIDTH
+    lde u32t, s2, WFC_STRUCT._HEIGHT
+    mov s3, s1 # Number of cells in the grid
+    mul s3, s2 # width * height = total cells
+    mov s4, 0 # Initialize current index
+    mov s5, 0xFFFF # That is way more than anything possible
+    mov s6, 0 # Initialize count of cells with the same minimum entropy
+    mov s7, a1 # Load pointer to the output array
+    mov s8, a2 # Load maximum number of indices to store
+
+    @loop:
+        cmp gte, s4, s3
+        jtr @done+
+
+        # Get pointer to the current cell
+        cea s0, s4, WFC_CELL_STRUCT.SIZE
+
+        # Check if the cell is collapsed
+        lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED
+        cmp eq, t1, 1
+        jtr @next_cell+ # Skip if the cell is collapsed
+
+        # Count the number of possible tiles (entropy)
+        lde u32t, t2, WFC_CELL_STRUCT._POSSIBLE_TILES
+        ppc t3, t2 # Count the number of set bits in the bitset
+
+        # Update minimum entropy and index if necessary
+        cmp eq, t3, s5
+        jtr @store_index+ # If equal, store the index of the cell with the same minimum entropy
+        cmp gte, t3, s5
+        jtr @next_cell+ # Skip if current entropy is not less than minimum found so far
+
+        # Update minimum entropy and index
+        mov s5, t3 # Update minimum entropy
+        mov s6, 0 # Reset count of cells with the same minimum entropy
+
+        @store_index:
+            mov t0, s6 # Index of the next cell with minimum entropy to store
+            inc s6 # Increment count of cells with the same minimum entropy
+            cmp gte, t0, s8
+            jtr @next_cell+ # Skip if we have reached the maximum number of indices to store
+            # Store the index of the cell with minimum entropy in the output array
+            cea s7, t0, 2 # Each index is 2 bytes (u16)
+            ste u16t, 0, s4 # Store the current index in the output
+
+        @next_cell:
+            inc s4 # Increment current index
+            jmp @loop-
+
+    @done:
+    mov a0, s5 # Return minimum entropy value
+    mov a1, s6 # Return number of cells with the same minimum entropy
+
+    vpop s0..s8 # Restore registers
+    ret
+
 bmk "Main"
+
+Main:
+    # Main entry point for the program
+    # Initialize WFC_STRUCT and start the WFC algorithm
 
 def WIDTH 10
 def HEIGHT 10
@@ -680,8 +931,8 @@ prepare_tile_image:
     @done:
     ret
 
-sbmk "Prepare Tile Images Orig"
-prepare_tile_images_:
+sbmk "Prepare Tile Images"
+prepare_tile_images:
     # Prepare the tile images for each tile
     # Each tile image is 3x3 pixels, with 1 byte per pixel (0 for empty, 1 for filled)
     # The first 4 bytes of each tile image will store the width and height of the image (3 and 3)
@@ -740,69 +991,6 @@ prepare_tile_images_:
     # Tile 10: NEW
     mov a0, 10 # Tile index
     mov a1, 0b010_111_000 # Pixel data (NEW filled)
-    cal prepare_tile_image
-
-    ret
-sbmk "Prepare Tile Images"
-prepare_tile_images:
-    # Prepare the tile images for each tile
-    # Each tile image is 3x3 pixels, with 1 byte per pixel (0 for empty, 1 for filled)
-    # The first 4 bytes of each tile image will store the width and height of the image (3 and 3)
-    # The remaining 9 bytes will store the pixel data for the 3x3 image in row-major order
-
-    # Tile 0: Empty
-    mov a0, 0 # Tile index
-    mov a1, 0b001_001_111
-    cal prepare_tile_image
-
-    # Tile 1: NE
-    mov a0, 1 # Tile index
-    mov a1, 0b101_001_111
-    cal prepare_tile_image
-
-    # Tile 2: SE
-    mov a0, 2 # Tile index
-    mov a1, 0b011_001_111
-    cal prepare_tile_image
-
-    # Tile 3: SW
-    mov a0, 3 # Tile index
-    mov a1, 0b111_001_111
-    cal prepare_tile_image
-
-    # Tile 4: NW
-    mov a0, 4 # Tile index
-    mov a1, 0b001_101_111
-    cal prepare_tile_image
-
-    # Tile 5: NS
-    mov a0, 5 # Tile index
-    mov a1, 0b101_101_111
-    cal prepare_tile_image
-
-    # Tile 6: EW
-    mov a0, 6 # Tile index
-    mov a1, 0b011_101_111
-    cal prepare_tile_image
-
-    # Tile 7: NSE
-    mov a0, 7 # Tile index
-    mov a1, 0b111_101_111
-    cal prepare_tile_image
-
-    # Tile 8: SEW
-    mov a0, 8 # Tile index
-    mov a1, 0b001_011_111
-    cal prepare_tile_image
-
-    # Tile 9: NSW
-    mov a0, 9 # Tile index
-    mov a1, 0b101_011_111
-    cal prepare_tile_image
-
-    # Tile 10: NEW
-    mov a0, 10 # Tile index
-    mov a1, 0b011_011_111
     cal prepare_tile_image
 
     ret
@@ -948,8 +1136,8 @@ prepare_tiles:
 sbmk "Main Entry Point"
 _start:
     # Set constant seed to ensure reproducibility
-    mov a0, 123456789 # Constant seed value
-    syscall SYS_SET_RNG_SEED
+    # mov a0, 123456789 # Constant seed value
+    # syscall SYS_SET_RNG_SEED
     # Initialize WFC_STRUCT
     mov a0, wfc_data
     mov a1, WIDTH
@@ -966,9 +1154,50 @@ _start:
     cal prepare_tiles
 
     # Prepare tile images
-    cal prepare_tile_images_
+    cal prepare_tile_images
 
     exit
+
+sbmk "Helpers"
+
+cell_index_buffer: res u16t 16
+
+collapse:
+    # Collapse a random cell with minimal entropy
+    mov a0, wfc_data
+    mov a1, cell_index_buffer
+    mov a2, 16 # Maximum number of cells to find
+    cal WFC.find_all_cells_with_min_entropy
+    # a0: Minimal entropy value
+    # a1: Number of cells with minimal entropy
+    cmp eq, a1, 0
+    jtr @no_cells+
+
+    mov t0, a1 # Store the number of cells with minimal entropy in t0
+    min t0, 16 # Limit to 16 cells
+
+    rnd t1, 0, t0 # Randomly select one of the cells with minimal entropy
+    cea cell_index_buffer, t1, 2 # Get the selected cell index
+    lde u16t, t2, 0 # Load the selected cell index
+    mov a0, wfc_data
+    mov a1, t2 # Cell index to collapse
+    mod a1, WIDTH # Get x coordinate
+    mov a2, t2 # Cell index to collapse
+    div a2, WIDTH # Get y coordinate
+    cal WFC.collapse_cell
+    jmp @done+
+
+    @no_cells:
+    # No cells with minimal entropy found, do nothing
+    @done:
+    ret
+
+propagate:
+    # Propagate constraints until stable or maximum iterations reached
+    mov a0, wfc_data
+    mov a1, 100 # Maximum iterations
+    cal WFC.propagate_until_stable
+    ret
 
 sbmk "Draw Cell Options"
 
@@ -1290,9 +1519,6 @@ _draw:
     exit
 
 sbmk "Key Press Entry Point"
-nx: emb u8t 0
-ny: emb u8t 0
-
 _keyboard_input:
     syscall SYS_GET_KEYBOARD_INPUT
     # a0: Key code of the pressed key
@@ -1314,65 +1540,26 @@ _keyboard_input:
 
     jmp @done+
 
-    @collapse_propagate:
-        # Collapse a random cell and propagate constraints
-        lod u8t, t0, nx # Load next x coordinate
-        lod u8t, t1, ny # Load next y coordinate
-        mov a0, wfc_data
-        mov a1, t0 # x coordinate
-        mov a2, t1 # y coordinate
-        cal WFC.collapse_cell
-        lod u8t, t0, nx # Load next x coordinate
-        lod u8t, t1, ny # Load next y coordinate
-        inc t0 # Increment x coordinate for next collapse
-        cmp gte, t0, WIDTH
-        mvc t0, 0 # Wrap around to 0 if x coordinate exceeds WIDTH
-        mov t2, 0
-        mvc t2, 1
-        add t1, t2 # Increment y coordinate for next collapse
-        cmp gte, t1, HEIGHT
-        mvc t1, 0 # Wrap around to 0 if y coordinate exceeds HEIGHT
-        str u8t, nx, t0 # Store next x coordinate
-        str u8t, ny, t1 # Store next y coordinate
-        jmp @propagate+
-
-    @propagate:
-        # Call propagate_until_stable with a maximum of 100 iterations
-        mov a0, wfc_data
-        mov a1, 100 # Maximum iterations
-        cal WFC.propagate_until_stable
-        jmp @done+
-
     @reset:
         # Reset the grid
         mov a0, wfc_data
         cal WFC.reset
-        str u8t, nx, 0 # Reset next x coordinate to 0
-        str u8t, ny, 0 # Reset next y coordinate to 0
         jmp @done+
 
     @collapse:
-        # Randomly select a cell to collapse
-        lod u8t, t0, nx # Load next x coordinate
-        lod u8t, t1, ny # Load next y coordinate
-        # rnd t0, 0, WIDTH # Random x coordinate
-        # rnd t1, 0, HEIGHT # Random y coordinate
-        mov a0, wfc_data
-        mov a1, t0 # x coordinate
-        mov a2, t1 # y coordinate
-        cal WFC.collapse_cell
-        lod u8t, t0, nx # Load next x coordinate
-        lod u8t, t1, ny # Load next y coordinate
-        inc t0 # Increment x coordinate for next collapse
-        cmp gte, t0, WIDTH
-        mvc t0, 0 # Wrap around to 0 if x coordinate exceeds WIDTH
-        mov t2, 0
-        mvc t2, 1
-        add t1, t2 # Increment y coordinate for next collapse
-        cmp gte, t1, HEIGHT
-        mvc t1, 0 # Wrap around to 0 if y coordinate exceeds HEIGHT
-        str u8t, nx, t0 # Store next x coordinate
-        str u8t, ny, t1 # Store next y coordinate
+        # Collapse a random cell with minimal entropy
+        cal collapse
+        jmp @done+
+
+    @collapse_propagate:
+        # Collapse a random cell with minimal entropy and propagate constraints
+        cal collapse
+        cal propagate
+        jmp @done+
+
+    @propagate:
+        # Propagate constraints until stable or maximum iterations reached
+        cal propagate
         jmp @done+
 
     @not_pressed:
