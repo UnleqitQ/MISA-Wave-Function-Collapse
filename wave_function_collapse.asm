@@ -1,11 +1,4 @@
 # Wave Function Collapse Algorithm
-bmk "Constants"
-
-def DIRECTION_NORTH 0
-def DIRECTION_EAST 1
-def DIRECTION_SOUTH 2
-def DIRECTION_WEST 3
-
 bmk "Structure"
 
 sbmk "Tile"
