@@ -6,10 +6,11 @@ bmk "Main"
 def WIDTH 25
 def HEIGHT 25
 def CELL_COUNT (WIDTH * HEIGHT)
-def TILE_COUNT 13
+def TILE_COUNT 30
 
 wfc_data: res u8t WFC_STRUCT.SIZE
 grid_data: res u8t (CELL_COUNT * WFC_CELL_STRUCT.SIZE)
+res u8t (16 - ($ & 0xF)) # Padding to align to 16 bytes
 tiles_data: res u8t (TILE_COUNT * WFC_TILE_STRUCT.SIZE)
 
 def IMAGE_WIDTH 9
@@ -90,6 +91,43 @@ prepare_tiles:
         jmp @loop_tiles-
 
     @done_res:
+
+    mov a0, wfc_data
+    mov a2, 0.0 # Weight
+
+    mov a1, 1
+    cal WFC.set_tile_weight
+    mov a1, 2
+    cal WFC.set_tile_weight
+    mov a1, 3
+    cal WFC.set_tile_weight
+    mov a1, 4
+    cal WFC.set_tile_weight
+
+    mov a1, 11
+    cal WFC.set_tile_weight
+    mov a1, 12
+    cal WFC.set_tile_weight
+    mov a1, 13
+    cal WFC.set_tile_weight
+    mov a1, 14
+
+    mov a1, 23
+    cal WFC.set_tile_weight
+    mov a1, 24
+    cal WFC.set_tile_weight
+    mov a1, 25
+    cal WFC.set_tile_weight
+    mov a1, 26
+    cal WFC.set_tile_weight
+
+    mov a1, 27
+    cal WFC.set_tile_weight
+    mov a1, 28
+    cal WFC.set_tile_weight
+    mov a1, 29
+    cal WFC.set_tile_weight
+
 
     # Initialize rule builder
     mov a0, rule_builder
