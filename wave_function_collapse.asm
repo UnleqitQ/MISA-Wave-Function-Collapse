@@ -259,6 +259,103 @@ sbmk "Get Tile"
 
     ret
 
+sbmk "Sum Weights"
+
+.sum_weights:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Bitset of tiles to sum weights for
+    # Returns:
+    #   a0: Sum of weights of the tiles in the bitset
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t0, WFC_STRUCT._TILES_PTR
+    lde u32t, t1, WFC_STRUCT._TILE_COUNT
+
+    mov t2, 0.0 # Sum of weights
+    mov t3, 0 # Tile index
+    
+    @loop:
+        cmp gte, t3, t1
+        jtr @done+
+
+        # Check if the tile is in the bitset
+        mov t4, 1
+        sll t4, t3
+        and t4, a1
+        cmp eq, t4, 0
+        jtr @next_tile+
+
+        # Load weight of the tile and add to sum
+        cea t0, t3, WFC_TILE_STRUCT.SIZE
+        lde f32t, t5, WFC_TILE_STRUCT._WEIGHT
+        fadd t2, t5
+
+        @next_tile:
+            inc t3 # Move to the next tile index
+            jmp @loop-
+
+    @done:
+    mov a0, t2 # Return sum of weights
+    ret
+
+sbmk "Select Random Tile"
+
+.select_random_tile:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Bitset of possible tiles
+    # Returns:
+    #   a0: Index of the randomly selected tile
+
+    mov t6, a0 # Save pointer to WFC_STRUCT
+    cal .sum_weights # Get sum of weights of possible tiles
+    mov t0, a0 # Store sum of weights
+    mov a0, t6 # Restore pointer to WFC_STRUCT
+
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, t1, WFC_STRUCT._TILES_PTR
+    lde u32t, t2, WFC_STRUCT._TILE_COUNT
+    
+    frnd t3, 0.0, t0 # Generate random float in [0, sum of weights)
+
+    mov t4, 0 # Tile index
+
+    mov a0, -1 # Default return value if no tile is selected
+
+    @loop:
+        cmp gte, t4, t2
+        jtr @done+
+
+        # Check if the tile is in the bitset
+        mov t6, 1
+        sll t6, t4
+        and t6, a1
+        cmp eq, t6, 0
+        jtr @next_tile+
+
+        # Load weight of the tile
+        cea t1, t4, WFC_TILE_STRUCT.SIZE
+        lde f32t, t7, WFC_TILE_STRUCT._WEIGHT
+
+        # Check if the random value falls within this tile's weight range
+        cmp flt, t3, t7
+        jtr @selected_tile+
+        
+        # Subtract the weight from the random value and continue
+        fsub t3, t7
+
+        @next_tile:
+            inc t4 # Move to the next tile index
+            jmp @loop-
+
+    @selected_tile:
+    mov a0, t4 # Return the selected tile index
+    jmp @done+
+
+    @done:
+    ret
+
 sbmk "Collapse Cell"
 
 .collapse_cell:
@@ -276,8 +373,9 @@ sbmk "Collapse Cell"
     #   s3: Pointer to the cell
     #   s4: Number of possible tiles
     #   s5: Randomly selected tile index
+    #   s6: Bitset of possible tiles for the cell
 
-    vpsh s0..s5 # Save registers
+    vpsh s0..s6 # Save registers
 
     cea a0, 0, WFC_STRUCT.SIZE
     mov s0, a0 # Pointer to WFC_STRUCT
@@ -299,6 +397,7 @@ sbmk "Collapse Cell"
 
     # Count the number of possible tiles
     lde u32t, t0, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset
+    mov s6, t0 # Store possible tiles bitset
     ppc s4, t0 # Count the number of set bits in the bitset
 
     # If there are no possible tiles, return 0
@@ -306,14 +405,14 @@ sbmk "Collapse Cell"
     jtr @no_possible_tiles+
 
     # Randomly select a tile index from the possible tiles
-    rnd t1, 0, s4 # Random number in [0, s4)
-
-    # Find the t0-th set bit in the possible tiles bitset
-    mov t2, 1 # Bit mask
-    sll t2, t1 # Shift left to get the t1-th bit
-    pbd t3, t2, t0 # t3 now contains a bitmask with only the t1-th set bit of possible tiles
-    # Count the trailing zeros to find the index of the selected tile
-    ctz s5, t3 # s5 now contains the index of the selected tile
+    mov a0, s0 # Pointer to WFC_STRUCT
+    mov a1, s6 # Bitset of possible tiles
+    psh ea # Push ea
+    cal .select_random_tile # Call select_random_tile to get a random tile index
+    pop ea # Pop ea
+    mov s5, a0 # Store the selected tile index
+    mov t3, 1
+    sll t3, s5 # Create bitmask for the selected tile
 
     # Store the updated bitset with only the selected tile
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t3 # Update possible tiles to only the selected tile
@@ -331,7 +430,7 @@ sbmk "Collapse Cell"
     jmp @done+
 
     @done:
-    vpop s0..s5 # Restore registers
+    vpop s0..s6 # Restore registers
     ret
 
 sbmk "Build Combined Bitset"
