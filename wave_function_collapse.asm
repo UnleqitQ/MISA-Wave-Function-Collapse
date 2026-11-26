@@ -237,15 +237,18 @@ sbmk "Add Compatibility"
     lde u32t, t0, WFC_STRUCT._TILES_PTR
     add t0, WFC_TILE_STRUCT._COMPATIBLE
     
+    mov t3, a3 # Store the direction in t3
+    sll t3, 2 # Multiply direction by 4 to get the correct offset for the compatibility bitset
     cea t0, a1, WFC_TILE_STRUCT.SIZE
-    lde u32t, t1, a3
+    lde u32t, t1, t3
     mov t2, 1
     sll t2, a2 # Create bitmask for the second tile
     orr t1, t2 # Add the second tile to the compatibility bitset
-    ste u32t, a3, t1 # Store the updated compatibility bitset
+    ste u32t, t3, t1 # Store the updated compatibility bitset
 
     mov t3, 3
     xor t3, a3 # Get the opposite direction
+    sll t3, 2 # Multiply opposite direction by 4 to get the correct offset for the compatibility bitset
     cea t0, a2, WFC_TILE_STRUCT.SIZE
     lde u32t, t1, t3
     mov t2, 1
@@ -268,16 +271,19 @@ sbmk "Remove Compatibility"
     lde u32t, t0, WFC_STRUCT._TILES_PTR
     add t0, WFC_TILE_STRUCT._COMPATIBLE
     
+    mov t3, a3 # Store the direction in t3
+    sll t3, 2 # Multiply direction by 4 to get the correct offset for the compatibility bitset
     cea t0, a1, WFC_TILE_STRUCT.SIZE
-    lde u32t, t1, a3
+    lde u32t, t1, t3
     mov t2, 1
     sll t2, a2 # Create bitmask for the second tile
     not t2 # Invert to create a mask for removal
     and t1, t2 # Remove the second tile from the compatibility bitset
-    ste u32t, a3, t1 # Store the updated compatibility bitset
+    ste u32t, t3, t1 # Store the updated compatibility bitset
 
     mov t3, 3
     xor t3, a3 # Get the opposite direction
+    sll t3, 2 # Multiply opposite direction by 4 to get the correct offset for the compatibility bitset
     cea t0, a2, WFC_TILE_STRUCT.SIZE
     lde u32t, t1, t3
     mov t2, 1
