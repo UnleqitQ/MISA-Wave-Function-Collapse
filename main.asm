@@ -335,6 +335,42 @@ prepare_tiles:
     mov a1, wfc_data
     cal RULE_BUILDER.apply
 
+    mov a0, wfc_data
+    
+    mov a1, 1
+    mov a3, DIRECTION_SOUTH
+    mov a2, 3
+    cal WFC.remove_compatibility
+    mov a2, 23
+    cal WFC.remove_compatibility
+    
+    mov a1, 2
+    mov a3, DIRECTION_WEST
+    mov a2, 4
+    cal WFC.remove_compatibility
+    mov a2, 24
+    cal WFC.remove_compatibility
+
+    mov a1, 3
+    mov a3, DIRECTION_NORTH
+    mov a2, 25
+    cal WFC.remove_compatibility
+
+    mov a1, 4
+    mov a3, DIRECTION_EAST
+    mov a2, 26
+    cal WFC.remove_compatibility
+
+    mov a1, 23
+    mov a3, DIRECTION_NORTH
+    mov a2, 25
+    cal WFC.remove_compatibility
+
+    mov a1, 24
+    mov a3, DIRECTION_EAST
+    mov a2, 26
+    cal WFC.remove_compatibility
+
     ret
 
 
