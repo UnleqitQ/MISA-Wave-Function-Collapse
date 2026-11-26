@@ -398,8 +398,8 @@ sbmk "Propagate Constraints"
     cea s7, 0, WFC_CELL_STRUCT.SIZE # pointer to the cell struct
 
     lde u32t, s8, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset
-    mov a0, s8 # Move possible tiles bitset to a0 for combining
-    mov a1, s6 # Move pointer to tiles data to a1
+    mov a0, s6 # Pointer to tiles data
+    mov a1, s8 # Bitset of possible tiles for the cell
     cal .combine_bitsets # Call combine_bitsets to get combined bitsets for all directions
     mov s9, a0 # Combined bitset for NORTH
     mov s10, a1 # Combined bitset for EAST
