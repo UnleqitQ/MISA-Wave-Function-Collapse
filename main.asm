@@ -335,6 +335,36 @@ prepare_tiles:
     mov a1, wfc_data
     cal RULE_BUILDER.apply
 
+    # Overwrite weights for specific tiles to influence the generation
+    mov a0, wfc_data
+    mov a2, 0.5
+    mov a1, 11
+    cal WFC.set_tile_weight
+    mov a1, 12
+    cal WFC.set_tile_weight
+    mov a1, 13
+    cal WFC.set_tile_weight
+    mov a1, 14
+    cal WFC.set_tile_weight
+    mov a1, 28
+    cal WFC.set_tile_weight
+    mov a1, 29
+    cal WFC.set_tile_weight
+
+    mov a2, 1.4
+    mov a1, 1
+    cal WFC.set_tile_weight
+    mov a1, 2
+    cal WFC.set_tile_weight
+    mov a1, 3
+    cal WFC.set_tile_weight
+    mov a1, 4
+    cal WFC.set_tile_weight
+
+    mov a2, 3.0
+    mov a1, 27
+    cal WFC.set_tile_weight
+
     ret
 
 
