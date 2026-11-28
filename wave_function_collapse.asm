@@ -1060,7 +1060,8 @@ sbmk "Propagate From Changes"
         jtr @done+
 
         # Get packed coordinates of the current cell
-        lde u32t, s6, s1 # Load packed coordinates (y * width + x)
+        cea s1, s5, 4 # Each entry is 4 bytes (u32t)
+        lde u32t, s6, 0 # Load packed coordinates of the current cell
         mov t0, s6
         div t1, t0, s3 # y = packed / width
         mov s8, t1 # Store y coordinate
