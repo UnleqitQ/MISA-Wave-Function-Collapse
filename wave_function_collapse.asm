@@ -542,6 +542,7 @@ sbmk "Collapse Cell"
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t3 # Update possible tiles to only the selected tile
     ste u8t, WFC_CELL_STRUCT._TILE, s5 # Store the selected tile index
     orr s7, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Set the collapsed flag
+    orr s7, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag
     ste u8t, WFC_CELL_STRUCT._FLAGS, s7 # Update the flags of the cell
     mov a0, 1 # Return 1 to indicate successful collapse
     jmp @done+
@@ -594,6 +595,7 @@ sbmk "Quick Collapse Cell"
     ctz t6, t4 # Count trailing zeros to find the index of the only set bit
     ste u8t, WFC_CELL_STRUCT._TILE, t6 # Store the selected tile index
     orr t3, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Set the collapsed flag
+    # Quick collapse does not change the possible tiles bitset, so it does not get marked as dirty.
     ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the cell
     mov a0, 1 # Return 1 to indicate successful collapse
     jmp @done+
@@ -783,15 +785,19 @@ sbmk "Propagate Constraints"
     mul t0, s3 # (y - 1) * width
     add t0, s1 # (y - 1) * width + x
     cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the north neighbor cell struct
-    lde u8t, t1, WFC_CELL_STRUCT._FLAGS # Check if the north neighbor is collapsed
+    lde u8t, t3, WFC_CELL_STRUCT._FLAGS # Check if the north neighbor is collapsed
+    mov t1, t3
     and t1, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
     cmp neq, t1, 0
     jtr @skip_north+
     lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the north neighbor
     mov t2, t1 # Store original possible tiles bitset
     and t1, s9 # Apply the combined bitset for NORTH
-    cmp neq, t1, t2 # Check if the possible tiles bitset has changed
-    mvc a0, 1 # If changed, set return value to 1 (update occurred)
+    cmp eq, t1, t2 # Check if the possible tiles did not change
+    jtr @skip_north+
+    mov a0, 1 # If changed, set return value to 1 (update occurred)
+    orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the north neighbor
+    ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the north neighbor
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
     @skip_north:
 
@@ -807,15 +813,19 @@ sbmk "Propagate Constraints"
     add t0, s1 # y * width + x
     inc t0 # y * width + (x + 1)
     cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the east neighbor cell struct
-    lde u8t, t1, WFC_CELL_STRUCT._FLAGS # Check if the east neighbor is collapsed
+    lde u8t, t3, WFC_CELL_STRUCT._FLAGS # Check if the east neighbor is collapsed
+    mov t1, t3
     and t1, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
     cmp neq, t1, 0
     jtr @skip_east+
     lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the east neighbor
     mov t2, t1 # Store original possible tiles bitset
     and t1, s10 # Apply the combined bitset for EAST
-    cmp neq, t1, t2 # Check if the possible tiles bitset has changed
-    mvc a0, 1 # If changed, set return value to 1 (update occurred)
+    cmp eq, t1, t2 # Check if the possible tiles did not change
+    jtr @skip_east+
+    orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the east neighbor
+    ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the east neighbor
+    mov a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
     @skip_east:
 
@@ -831,15 +841,19 @@ sbmk "Propagate Constraints"
     mul t0, s3 # (y + 1) * width
     add t0, s1 # (y + 1) * width + x
     cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the south neighbor cell struct
-    lde u8t, t1, WFC_CELL_STRUCT._FLAGS # Check if the south neighbor is collapsed
+    lde u8t, t3, WFC_CELL_STRUCT._FLAGS # Check if the south neighbor is collapsed
+    mov t1, t3
     and t1, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
     cmp neq, t1, 0
     jtr @skip_south+
     lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the south neighbor
     mov t2, t1 # Store original possible tiles bitset
     and t1, s11 # Apply the combined bitset for SOUTH
-    cmp neq, t1, t2 # Check if the possible tiles bitset has changed
-    mvc a0, 1 # If changed, set return value to 1 (update occurred)
+    cmp eq, t1, t2 # Check if the possible tiles did not change
+    jtr @skip_south+
+    orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the south neighbor
+    ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the south neighbor
+    mov a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
     @skip_south:
 
@@ -853,15 +867,19 @@ sbmk "Propagate Constraints"
     add t0, s1 # y * width + x
     dec t0 # y * width + (x - 1)
     cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the west neighbor cell struct
-    lde u8t, t1, WFC_CELL_STRUCT._FLAGS # Check if the west neighbor is collapsed
+    lde u8t, t3, WFC_CELL_STRUCT._FLAGS # Check if the west neighbor is collapsed
+    mov t1, t3
     and t1, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
     cmp neq, t1, 0
     jtr @skip_west+
     lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the west neighbor
     mov t2, t1 # Store original possible tiles bitset
     and t1, s12 # Apply the combined bitset for WEST
-    cmp neq, t1, t2 # Check if the possible tiles bitset has changed
-    mvc a0, 1 # If changed, set return value to 1 (update occurred)
+    cmp eq, t1, t2 # Check if the possible tiles did not change
+    jtr @skip_west+
+    orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the west neighbor
+    ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the west neighbor
+    mov a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
 
     @skip_west:
@@ -907,8 +925,7 @@ sbmk "Propagate All"
             mov a1, s3 # Current x coordinate
             mov a2, s4 # Current y coordinate
             cal .propagate_constraints
-            cmp eq, a0, 1
-            mvc s5, 1 # If any updates occurred, set flag to 1
+            orr s5, a0 # Update the flag if any updates occurred
 
             inc s3 # Move to the next x coordinate
             yield # Yield to allow other tasks to run (if applicable)
