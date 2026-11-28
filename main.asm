@@ -472,7 +472,7 @@ _draw:
             mov a1, s0 # X-coordinate
             mov a2, s1 # Y-coordinate
             cal WFC.get_cell_data
-            # a0: Collapsed state (1 if collapsed, 0 if not)
+            # a0: Flags of the cell (collapsed or not)
             # a1: Bitset of possible tiles
             # a2: Selected tile index (if collapsed)
             mov s2, a0
@@ -480,7 +480,9 @@ _draw:
             mov s4, a2
 
             # Check if the cell is collapsed
-            cmp eq, s2, 1
+            mov t0, s2
+            and t0, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
+            cmp neq, t0, 0
             jtr @draw_tile+
 
             # If not collapsed, draw a gray square to indicate uncertainty
