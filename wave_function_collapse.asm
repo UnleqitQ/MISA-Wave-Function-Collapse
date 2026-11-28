@@ -528,6 +528,9 @@ sbmk "Collapse Cell"
     cmp eq, s4, 0
     jtr @no_possible_tiles+
 
+    cmp eq, s4, 1
+    jtr @one_possible_tile+
+
     # Randomly select a tile index from the possible tiles
     mov a0, s0 # Pointer to WFC_STRUCT
     mov a1, s6 # Bitset of possible tiles
@@ -543,6 +546,17 @@ sbmk "Collapse Cell"
     ste u8t, WFC_CELL_STRUCT._TILE, s5 # Store the selected tile index
     orr s7, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Set the collapsed flag
     orr s7, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag
+    ste u8t, WFC_CELL_STRUCT._FLAGS, s7 # Update the flags of the cell
+    mov a0, 1 # Return 1 to indicate successful collapse
+    jmp @done+
+
+    @one_possible_tile:
+    # If there is exactly one possible tile, collapse the cell to that tile
+    lde u32t, t0, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset
+    ctz s5, t0 # Count trailing zeros to find the index of the only set bit
+    ste u8t, WFC_CELL_STRUCT._TILE, s5 # Store the selected tile index
+    orr s7, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Set the collapsed flag
+    # No need to set the dirty flag here, as the possible tiles bitset is not changed (it still has the same single tile).
     ste u8t, WFC_CELL_STRUCT._FLAGS, s7 # Update the flags of the cell
     mov a0, 1 # Return 1 to indicate successful collapse
     jmp @done+
