@@ -717,6 +717,7 @@ sbmk "Build Combined Bitset"
 
 sbmk "Push Change"
 
+# TODO: Prevent duplicate entries, probably easiest to do this by checking the dirty flag
 .push_change:
     # This function is designed in a way that it can be easily called from the propagate_constraints function
     # Arguments:
