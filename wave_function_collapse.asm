@@ -864,6 +864,14 @@ sbmk "Propagate Constraints"
     and t1, s9 # Apply the combined bitset for NORTH
     cmp eq, t1, t2 # Check if the possible tiles did not change
     jtr @skip_north+
+    ppc t0, t1 # Count the number of possible tiles after applying constraints
+    cmp neq, t0, 1 # Check if there is more than one possible tile left
+    jtr @no_quick_collapse+
+    # If there is exactly one possible tile left, quick collapse the neighbor cell
+    ctz t0, t1 # Count trailing zeros to find the index of the only set bit
+    ste u8t, WFC_CELL_STRUCT._TILE, t0 # Store the selected tile index
+    orr t3, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Set the collapsed flag for the neighbor
+    @no_quick_collapse:
     mov a0, 1 # If changed, set return value to 1 (update occurred)
     mov t4, t3
     and t4, WFC_CELL_STRUCT.FLAG_DIRTY_MASK
@@ -902,6 +910,14 @@ sbmk "Propagate Constraints"
     and t1, s10 # Apply the combined bitset for EAST
     cmp eq, t1, t2 # Check if the possible tiles did not change
     jtr @skip_east+
+    ppc t0, t1 # Count the number of possible tiles after applying constraints
+    cmp neq, t0, 1 # Check if there is more than one possible tile left
+    jtr @no_quick_collapse+
+    # If there is exactly one possible tile left, quick collapse the neighbor cell
+    ctz t0, t1 # Count trailing zeros to find the index of the only set bit
+    ste u8t, WFC_CELL_STRUCT._TILE, t0 # Store the selected tile index
+    orr t3, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Set the collapsed flag for the neighbor
+    @no_quick_collapse:
     mov t4, t3
     and t4, WFC_CELL_STRUCT.FLAG_DIRTY_MASK
     orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the east neighbor
@@ -940,6 +956,14 @@ sbmk "Propagate Constraints"
     and t1, s11 # Apply the combined bitset for SOUTH
     cmp eq, t1, t2 # Check if the possible tiles did not change
     jtr @skip_south+
+    ppc t0, t1 # Count the number of possible tiles after applying constraints
+    cmp neq, t0, 1 # Check if there is more than one possible tile left
+    jtr @no_quick_collapse+
+    # If there is exactly one possible tile left, quick collapse the neighbor cell
+    ctz t0, t1 # Count trailing zeros to find the index of the only set bit
+    ste u8t, WFC_CELL_STRUCT._TILE, t0 # Store the selected tile index
+    orr t3, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Set the collapsed flag for the neighbor
+    @no_quick_collapse:
     mov t4, t3
     and t4, WFC_CELL_STRUCT.FLAG_DIRTY_MASK
     orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the south neighbor
@@ -976,6 +1000,14 @@ sbmk "Propagate Constraints"
     and t1, s12 # Apply the combined bitset for WEST
     cmp eq, t1, t2 # Check if the possible tiles did not change
     jtr @skip_west+
+    ppc t0, t1 # Count the number of possible tiles after applying constraints
+    cmp neq, t0, 1 # Check if there is more than one possible tile left
+    jtr @no_quick_collapse+
+    # If there is exactly one possible tile left, quick collapse the neighbor cell
+    ctz t0, t1 # Count trailing zeros to find the index of the only set bit
+    ste u8t, WFC_CELL_STRUCT._TILE, t0 # Store the selected tile index
+    orr t3, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Set the collapsed flag for the neighbor
+    @no_quick_collapse:
     mov t4, t3
     and t4, WFC_CELL_STRUCT.FLAG_DIRTY_MASK
     orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the west neighbor

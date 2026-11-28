@@ -408,8 +408,8 @@ propagate:
     mov a4, CHANGE_LIST_SIZE # Size of the changes lists
     cal WFC.propagate_until_stable
 
-    mov a0, wfc_data
-    cal WFC.quick_collapse_all
+    #mov a0, wfc_data
+    #cal WFC.quick_collapse_all
     ret
 
 sbmk "Update Entry Point"
