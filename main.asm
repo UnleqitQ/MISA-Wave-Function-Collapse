@@ -428,8 +428,8 @@ _update:
 
     # Update the next update time
     lod i16t, t0, auto_speed
-    div t0, 5 # Divide auto_speed by 5
     fctf t0 # Convert to floating point
+    fdiv t0, 5.0 # Divide auto_speed by 5
     mov t1, 0.1 # Base delay of 0.1 seconds
     fpow t1, t0 # Calculate delay = 0.1 ^ (auto_speed / 5)
     fmul t1, 0.1 # Multiply by 0.1 seconds
