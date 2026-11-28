@@ -26,13 +26,21 @@ WFC_TILE_STRUCT:
 sbmk "Cell"
 
 WFC_CELL_STRUCT:
+    # Constants
+    # Flags
+    def .FLAG_COLLAPSED 0
+    # Flag masks
+    def .FLAG_COLLAPSED_MASK (1 << .FLAG_COLLAPSED)
+    # Default values
+    def .DEFAULT_FLAGS (0) # Default flags for a cell (not collapsed)
+
     # Members
-    .collapsed: emb u8t 0 # Flag indicating if the cell is collapsed (1) or not (0)
+    .flags: emb u8t 0 # Flags for the cell (collapsed, etc.)
     .tile: emb u8t 0 # Index of the selected tile if the cell is collapsed
     .possible_tiles: emb u32t 0 # Bitset representing possible tiles for the cell
 
     # Offsets
-    def ._COLLAPSED (.collapsed - WFC_CELL_STRUCT)
+    def ._FLAGS (.flags - WFC_CELL_STRUCT)
     def ._TILE (.tile - WFC_CELL_STRUCT)
     def ._POSSIBLE_TILES (.possible_tiles - WFC_CELL_STRUCT)
 
@@ -114,7 +122,7 @@ sbmk "Reset"
         # Calculate pointer to the current cell
         cea t1, t3, WFC_CELL_STRUCT.SIZE
         # Reset cell properties
-        ste u8t, WFC_CELL_STRUCT._COLLAPSED, 0 # Not collapsed
+        ste u8t, WFC_CELL_STRUCT._FLAGS, WFC_CELL_STRUCT.DEFAULT_FLAGS # Reset flags
         ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t0 # All tiles possible
         ste u8t, WFC_CELL_STRUCT._TILE, 0 # Reset selected tile index
         inc t3 # Move to the next cell
@@ -302,7 +310,7 @@ sbmk "Get Cell Data"
     #   a1: x coordinate of the cell
     #   a2: y coordinate of the cell
     # Returns:
-    #   a0: Collapsed flag (1 if collapsed, 0 if not)
+    #   a0: Flags of the cell
     #   a1: Possible tiles bitset
     #   a2: Selected tile index (if collapsed)
 
@@ -314,7 +322,7 @@ sbmk "Get Cell Data"
     mul t0, WFC_CELL_STRUCT.SIZE # index * size of cell struct
     add t0, t1 # pointer to the cell
     cea t0, 0, WFC_CELL_STRUCT.SIZE
-    lde u8t, a0, WFC_CELL_STRUCT._COLLAPSED
+    lde u8t, a0, WFC_CELL_STRUCT._FLAGS
     lde u32t, a1, WFC_CELL_STRUCT._POSSIBLE_TILES
     lde u8t, a2, WFC_CELL_STRUCT._TILE
 
@@ -485,8 +493,9 @@ sbmk "Collapse Cell"
     #   s4: Number of possible tiles
     #   s5: Randomly selected tile index
     #   s6: Bitset of possible tiles for the cell
+    #   s7: Flags of the cell 
 
-    vpsh s0..s6 # Save registers
+    vpsh s0..s7 # Save registers
 
     cea a0, 0, WFC_STRUCT.SIZE
     mov s0, a0 # Pointer to WFC_STRUCT
@@ -502,8 +511,10 @@ sbmk "Collapse Cell"
     add t1, s1 # pointer to the cell
     mov s3, t1 # Pointer to the cell
     cea s3, 0, WFC_CELL_STRUCT.SIZE # pointer to the cell struct
-    lde u8t, t0, WFC_CELL_STRUCT._COLLAPSED # Check if the cell is already collapsed
-    cmp eq, t0, 1
+    lde u8t, s7, WFC_CELL_STRUCT._FLAGS # Check the flags of the cell
+    mov t0, s7
+    and t0, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Check if the cell is already collapsed
+    cmp neq, t0, 0
     jtr @already_collapsed+
 
     # Count the number of possible tiles
@@ -528,7 +539,8 @@ sbmk "Collapse Cell"
     # Store the updated bitset with only the selected tile
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t3 # Update possible tiles to only the selected tile
     ste u8t, WFC_CELL_STRUCT._TILE, s5 # Store the selected tile index
-    ste u8t, WFC_CELL_STRUCT._COLLAPSED, 1 # Mark the cell as collapsed
+    orr s7, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Set the collapsed flag
+    ste u8t, WFC_CELL_STRUCT._FLAGS, s7 # Update the flags of the cell
     mov a0, 1 # Return 1 to indicate successful collapse
     jmp @done+
 
@@ -541,7 +553,7 @@ sbmk "Collapse Cell"
     jmp @done+
 
     @done:
-    vpop s0..s6 # Restore registers
+    vpop s0..s7 # Restore registers
     ret
 
 sbmk "Quick Collapse Cell"
@@ -565,8 +577,10 @@ sbmk "Quick Collapse Cell"
     mul t2, WFC_CELL_STRUCT.SIZE # index * size of cell struct
     add t2, t1 # pointer to the cell
     cea t2, 0, WFC_CELL_STRUCT.SIZE # pointer to the cell struct
-    lde u8t, t3, WFC_CELL_STRUCT._COLLAPSED # Check if the cell is already collapsed
-    cmp eq, t3, 1
+    lde u8t, t3, WFC_CELL_STRUCT._FLAGS # Load flags of the cell
+    mov t4, t3
+    and t4, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Check if the cell is already collapsed
+    cmp neq, t4, 0
     jtr @already_collapsed+
 
     # Load possible tiles bitset
@@ -577,7 +591,8 @@ sbmk "Quick Collapse Cell"
     # Find the index of the only possible tile
     ctz t6, t4 # Count trailing zeros to find the index of the only set bit
     ste u8t, WFC_CELL_STRUCT._TILE, t6 # Store the selected tile index
-    ste u8t, WFC_CELL_STRUCT._COLLAPSED, 1 # Mark the cell as collapsed
+    orr t3, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK # Set the collapsed flag
+    ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the cell
     mov a0, 1 # Return 1 to indicate successful collapse
     jmp @done+
 
@@ -766,8 +781,9 @@ sbmk "Propagate Constraints"
     mul t0, s3 # (y - 1) * width
     add t0, s1 # (y - 1) * width + x
     cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the north neighbor cell struct
-    lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the north neighbor is collapsed
-    cmp eq, t1, 1
+    lde u8t, t1, WFC_CELL_STRUCT._FLAGS # Check if the north neighbor is collapsed
+    and t1, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
+    cmp neq, t1, 0
     jtr @skip_north+
     lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the north neighbor
     mov t2, t1 # Store original possible tiles bitset
@@ -789,8 +805,9 @@ sbmk "Propagate Constraints"
     add t0, s1 # y * width + x
     inc t0 # y * width + (x + 1)
     cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the east neighbor cell struct
-    lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the east neighbor is collapsed
-    cmp eq, t1, 1
+    lde u8t, t1, WFC_CELL_STRUCT._FLAGS # Check if the east neighbor is collapsed
+    and t1, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
+    cmp neq, t1, 0
     jtr @skip_east+
     lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the east neighbor
     mov t2, t1 # Store original possible tiles bitset
@@ -812,8 +829,9 @@ sbmk "Propagate Constraints"
     mul t0, s3 # (y + 1) * width
     add t0, s1 # (y + 1) * width + x
     cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the south neighbor cell struct
-    lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the south neighbor is collapsed
-    cmp eq, t1, 1
+    lde u8t, t1, WFC_CELL_STRUCT._FLAGS # Check if the south neighbor is collapsed
+    and t1, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
+    cmp neq, t1, 0
     jtr @skip_south+
     lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the south neighbor
     mov t2, t1 # Store original possible tiles bitset
@@ -833,8 +851,9 @@ sbmk "Propagate Constraints"
     add t0, s1 # y * width + x
     dec t0 # y * width + (x - 1)
     cea s5, t0, WFC_CELL_STRUCT.SIZE # pointer to the west neighbor cell struct
-    lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED # Check if the west neighbor is collapsed
-    cmp eq, t1, 1
+    lde u8t, t1, WFC_CELL_STRUCT._FLAGS # Check if the west neighbor is collapsed
+    and t1, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
+    cmp neq, t1, 0
     jtr @skip_west+
     lde u32t, t1, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset of the west neighbor
     mov t2, t1 # Store original possible tiles bitset
@@ -989,8 +1008,9 @@ sbmk "Get Min Entropy Cell"
         cea s0, s4, WFC_CELL_STRUCT.SIZE
 
         # Check if the cell is collapsed
-        lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED
-        cmp eq, t1, 1
+        lde u8t, t1, WFC_CELL_STRUCT._FLAGS
+        and t1, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
+        cmp neq, t1, 0
         jtr @next_cell+ # Skip if the cell is collapsed
 
         # Count the number of possible tiles (entropy)
@@ -1075,8 +1095,9 @@ sbmk "Select Cell With Entropy"
         # Get pointer to the current cell
         cea s0, s4, WFC_CELL_STRUCT.SIZE
         # Check if the cell is collapsed
-        lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED
-        cmp eq, t1, 1
+        lde u8t, t1, WFC_CELL_STRUCT._FLAGS
+        and t1, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
+        cmp neq, t1, 0
         jtr @next_cell+ # Skip if the cell is collapsed
 
         # Count the number of possible tiles (entropy)
@@ -1156,8 +1177,9 @@ sbmk "Find All Cells With Minimum Entropy"
         cea s0, s4, WFC_CELL_STRUCT.SIZE
 
         # Check if the cell is collapsed
-        lde u8t, t1, WFC_CELL_STRUCT._COLLAPSED
-        cmp eq, t1, 1
+        lde u8t, t1, WFC_CELL_STRUCT._FLAGS
+        and t1, WFC_CELL_STRUCT.FLAG_COLLAPSED_MASK
+        cmp neq, t1, 0
         jtr @next_cell+ # Skip if the cell is collapsed
 
         # Count the number of possible tiles (entropy)
