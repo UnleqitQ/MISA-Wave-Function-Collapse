@@ -717,7 +717,6 @@ sbmk "Build Combined Bitset"
 
 sbmk "Push Change"
 
-# TODO: Prevent duplicate entries, probably easiest to do this by checking the dirty flag
 .push_change:
     # This function is designed in a way that it can be easily called from the propagate_constraints function
     # Arguments:
@@ -851,14 +850,19 @@ sbmk "Propagate Constraints"
     cmp eq, t1, t2 # Check if the possible tiles did not change
     jtr @skip_north+
     mov a0, 1 # If changed, set return value to 1 (update occurred)
+    mov t4, t3
+    and t4, WFC_CELL_STRUCT.FLAG_DIRTY_MASK
     orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the north neighbor
     ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the north neighbor
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
+    cmp neq, t4, 0 # Check if the dirty flag was not already set
+    jtr @skip_push_north+
     mov a1, s1 # x coordinate of the north neighbor
     mov a2, s2 # y coordinate of the north neighbor
     dec a2 # y - 1
     mov a3, s3 # width of the grid
     cal .push_change # Push the change to the new changes list (a7, a8, a9 are already set up)
+    @skip_push_north:
     @skip_north:
 
     # East neighbor
@@ -883,15 +887,20 @@ sbmk "Propagate Constraints"
     and t1, s10 # Apply the combined bitset for EAST
     cmp eq, t1, t2 # Check if the possible tiles did not change
     jtr @skip_east+
+    mov t4, t3
+    and t4, WFC_CELL_STRUCT.FLAG_DIRTY_MASK
     orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the east neighbor
     ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the east neighbor
     mov a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
+    cmp neq, t4, 0 # Check if the dirty flag was not already set
+    jtr @skip_push_east+
     mov a1, s1 # x coordinate of the east neighbor
     inc a1 # x + 1
     mov a2, s2 # y coordinate of the east neighbor
     mov a3, s3 # width of the grid
     cal .push_change # Push the change to the new changes list (a7, a8, a9 are already set up)
+    @skip_push_east:
     @skip_east:
 
     # South neighbor
@@ -916,15 +925,20 @@ sbmk "Propagate Constraints"
     and t1, s11 # Apply the combined bitset for SOUTH
     cmp eq, t1, t2 # Check if the possible tiles did not change
     jtr @skip_south+
+    mov t4, t3
+    and t4, WFC_CELL_STRUCT.FLAG_DIRTY_MASK
     orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the south neighbor
     ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the south neighbor
     mov a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
+    cmp neq, t4, 0 # Check if the dirty flag was not already set
+    jtr @skip_push_south+
     mov a1, s1 # x coordinate of the south neighbor
     mov a2, s2 # y coordinate of the south neighbor
     inc a2 # y + 1
     mov a3, s3 # width of the grid
     cal .push_change # Push the change to the new changes list (a7, a8, a9 are already set up)
+    @skip_push_south:
     @skip_south:
 
     # West neighbor
@@ -947,16 +961,22 @@ sbmk "Propagate Constraints"
     and t1, s12 # Apply the combined bitset for WEST
     cmp eq, t1, t2 # Check if the possible tiles did not change
     jtr @skip_west+
+    mov t4, t3
+    and t4, WFC_CELL_STRUCT.FLAG_DIRTY_MASK
     orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the west neighbor
     ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the west neighbor
     mov a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
+    cmp neq, t4, 0 # Check if the dirty flag was not already set
+    jtr @skip_push_west+
     mov a1, s1 # x coordinate of the west neighbor
     mov a2, s2 # y coordinate of the west neighbor
     dec a1 # x - 1
     mov a3, s3 # width of the grid
     cal .push_change # Push the change to the new changes list (a7, a8, a9 are already set up)
+    @skip_push_west:
     @skip_west:
+
     @not_dirty:
     vpop s0..s13 # Restore registers
     ret
