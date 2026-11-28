@@ -715,6 +715,47 @@ sbmk "Build Combined Bitset"
     mov a3, t3 # Return combined bitset for WEST
     ret
 
+sbmk "Push Change"
+
+.push_change:
+    # This function is designed in a way that it can be easily called from the propagate_constraints function
+    # Arguments:
+    #   a1: x coordinate of the cell
+    #   a2: y coordinate of the cell
+    #   a3: Width of the grid
+    #   a7: Pointer to the new changes list (array of u32t) to store coordinates of cells that were updated (or 0 if no list is provided)
+    #   a8: Counter for the new changes list (number of cells updated)
+    #   a9: Maximum size of the new changes list
+    # Returns:
+    #   a8: Updated counter for the new changes list (number of cells updated)
+
+    # Test if the new changes list pointer is null
+    cmp eq, a7, 0
+    jtr @no_list+
+
+    # Check if the new changes list is full
+    cmp gte, a8, a9
+    jtr @list_full+
+
+    # Calculate index in the changes list
+    cea a7, a8, 4 # Each entry is 4 bytes (u32t)
+    # Store the packed coordinates (y * width + x) in the changes list
+    mov t0, a2 # y coordinate
+    mul t0, a3 # y * width
+    add t0, a1 # y * width + x
+    ste u32t, 0, t0 # Store the packed coordinates in the changes list
+
+    inc a8 # Increment counter for the new changes list
+    ret
+
+    @list_full:
+    mov a8, a9 # Set counter to maximum size to indicate the list is full
+    inc a8 # Increment counter over the maximum size to indicate overflow (this way the caller can detect that the list is incomplete)
+    ret
+
+    @no_list:
+    ret
+
 sbmk "Propagate Constraints"
 
 .propagate_constraints:
@@ -722,6 +763,9 @@ sbmk "Propagate Constraints"
     #   a0: Pointer to WFC_STRUCT
     #   a1: x coordinate of the cell
     #   a2: y coordinate of the cell
+    #   a7: Pointer to the new changes list (array of u32t) to store coordinates of cells that were updated
+    #   a8: Counter for the new changes list (number of cells updated)
+    #   a9: Maximum size of the new changes list
     # Returns:
     #   a0: 1 if any neighboring cell's possible tiles were updated, 0 otherwise
 
@@ -809,6 +853,11 @@ sbmk "Propagate Constraints"
     orr t3, WFC_CELL_STRUCT.FLAG_DIRTY_MASK # Set the dirty flag for the north neighbor
     ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the north neighbor
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
+    mov a1, s1 # x coordinate of the north neighbor
+    mov a2, s2 # y coordinate of the north neighbor
+    dec a2 # y - 1
+    mov a3, s3 # width of the grid
+    cal .push_change # Push the change to the new changes list (a7, a8, a9 are already set up)
     @skip_north:
 
     # East neighbor
@@ -837,6 +886,11 @@ sbmk "Propagate Constraints"
     ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the east neighbor
     mov a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
+    mov a1, s1 # x coordinate of the east neighbor
+    inc a1 # x + 1
+    mov a2, s2 # y coordinate of the east neighbor
+    mov a3, s3 # width of the grid
+    cal .push_change # Push the change to the new changes list (a7, a8, a9 are already set up)
     @skip_east:
 
     # South neighbor
@@ -865,6 +919,11 @@ sbmk "Propagate Constraints"
     ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the south neighbor
     mov a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
+    mov a1, s1 # x coordinate of the south neighbor
+    mov a2, s2 # y coordinate of the south neighbor
+    inc a2 # y + 1
+    mov a3, s3 # width of the grid
+    cal .push_change # Push the change to the new changes list (a7, a8, a9 are already set up)
     @skip_south:
 
     # West neighbor
@@ -891,9 +950,13 @@ sbmk "Propagate Constraints"
     ste u8t, WFC_CELL_STRUCT._FLAGS, t3 # Update the flags of the west neighbor
     mov a0, 1 # If changed, set return value to 1 (update occurred)
     ste u32t, WFC_CELL_STRUCT._POSSIBLE_TILES, t1
-
-    @not_dirty:
+    mov a1, s1 # x coordinate of the west neighbor
+    mov a2, s2 # y coordinate of the west neighbor
+    dec a1 # x - 1
+    mov a3, s3 # width of the grid
+    cal .push_change # Push the change to the new changes list (a7, a8, a9 are already set up)
     @skip_west:
+    @not_dirty:
     vpop s0..s13 # Restore registers
     ret
 
