@@ -767,6 +767,11 @@ sbmk "Propagate Constraints"
     cmp eq, t0, 0
     mov a0, 0 # Initialize return value to 0 (no updates)
     jtr @not_dirty+ # If the cell is not dirty, no need to propagate constraints
+    
+    # Unset the dirty flag for the cell
+    and t0, ~WFC_CELL_STRUCT.FLAG_DIRTY_MASK
+    ste u8t, WFC_CELL_STRUCT._FLAGS, t0 # Update the flags
+
     lde u32t, s8, WFC_CELL_STRUCT._POSSIBLE_TILES # Load possible tiles bitset
     mov a0, s6 # Pointer to tiles data
     mov a1, s8 # Bitset of possible tiles for the cell
