@@ -965,6 +965,9 @@ sbmk "Propagate All"
 .propagate_all:
     # Arguments:
     #   a0: Pointer to WFC_STRUCT
+    #   a7: Pointer to the new changes list (array of u32t) or 0 if no list is provided
+    #   a8: Counter for the new changes list (number of cells updated)
+    #   a9: Maximum size of the new changes list
     # Returns:
     #   a0: 1 if any neighboring cell's possible tiles were updated, 0 otherwise
 
@@ -1013,6 +1016,71 @@ sbmk "Propagate All"
     @done:
     mov a0, s5 # Return 1 if any updates occurred, 0 otherwise
     vpop s0..s5 # Restore registers
+    ret
+
+sbmk "Propagate From Changes"
+
+.propagate_from_changes:
+    # Arguments:
+    #   a0: Pointer to WFC_STRUCT
+    #   a1: Pointer to the current changes list (array of u32t) containing packed coordinates of cells that were updated
+    #   a2: Number of entries in the current changes list
+    #   a7: Pointer to the new changes list (array of u32t)
+    #   a8: Counter for the new changes list (number of cells updated)
+    #   a9: Maximum size of the new changes list
+    # Returns:
+    #   a0: 1 if any neighboring cell's possible tiles were updated, 0 otherwise
+
+    # Local variables:
+    #   s0: Pointer to WFC_STRUCT
+    #   s1: Pointer to the current changes list (array of u32t)
+    #   s2: Number of entries in the current changes list
+    #   s3: Width of the grid
+    #   s4: Height of the grid
+    #   s5: Current index in the current changes list
+    #   s6: Packed coordinates of the current cell
+    #   s7: x coordinate of the current cell
+    #   s8: y coordinate of the current cell
+    #   s9: Flag indicating if any updates occurred
+
+    vpsh s0..s9 # Save registers
+
+    mov s0, a0 # Pointer to WFC_STRUCT
+    mov s1, a1 # Pointer to the current changes list
+    mov s2, a2 # Number of entries in the current changes list
+    cea a0, 0, WFC_STRUCT.SIZE
+    lde u32t, s3, WFC_STRUCT._WIDTH
+    lde u32t, s4, WFC_STRUCT._HEIGHT
+    mov s5, 0 # Initialize current index in the current changes list
+    mov s9, 0 # Initialize flag indicating if any updates occurred
+
+    @loop:
+        cmp gte, s5, s2
+        jtr @done+
+
+        # Get packed coordinates of the current cell
+        lde u32t, s6, s1 # Load packed coordinates (y * width + x)
+        mov t0, s6
+        div t1, t0, s3 # y = packed / width
+        mov s8, t1 # Store y coordinate
+        mul t1, t1, s3 # y * width
+        sub t0, t0, t1 # x = packed - (y * width)
+        mov s7, t0 # Store x coordinate
+
+        # Call propagate_constraints for the current cell
+        mov a0, s0 # Pointer to WFC_STRUCT
+        mov a1, s7 # x coordinate of the current cell
+        mov a2, s8 # y coordinate of the current cell
+        cal .propagate_constraints
+        orr s9, a0 # Update the flag if any updates occurred
+
+        inc s5 # Move to the next index in the current changes list
+        yield # Yield to allow other tasks to run (if applicable)
+        jmp @loop-
+
+    @done:
+    mov a0, s9 # Return 1 if any updates occurred, 0 otherwise
+    vpop s0..s9 # Restore registers
     ret
 
 sbmk "Propagate Until Stable"
