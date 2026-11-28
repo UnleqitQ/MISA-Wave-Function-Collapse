@@ -1089,6 +1089,9 @@ sbmk "Propagate Until Stable"
     # Arguments:
     #   a0: Pointer to WFC_STRUCT
     #   a1: Maximum number of iterations to prevent infinite loops
+    #   a2: Pointer to the first changes list (array of u32t) or 0 if no list is provided
+    #   a3: Pointer to the second changes list (array of u32t) or 0 if no list is provided (if a2 is provided, a3 must also be provided)
+    #   a4: Maximum size of the changes lists (number of entries) (if a2 and a3 are provided, they must have the same maximum size)
     # Returns:
     #   a0: 1 if any neighboring cell's possible tiles were updated, 0 otherwise
 
@@ -1097,8 +1100,12 @@ sbmk "Propagate Until Stable"
     #   s1: Maximum number of iterations
     #   s2: Iteration counter
     #   s3: Flag indicating if any updates occurred in the last iteration
+    #   s4: Pointer to the current changes list (array of u32t)
+    #   s5: Pointer to the next changes list (array of u32t)
+    #   s6: Size of the current changes list (number of entries)
+    #   s7: Maximum size of the changes lists (number of entries)
 
-    vpsh s0..s3 # Save registers
+    vpsh s0..s7 # Save registers
 
     # Initialize local variables
     cea a0, 0, WFC_STRUCT.SIZE
@@ -1106,15 +1113,40 @@ sbmk "Propagate Until Stable"
     mov s1, a1 # Maximum number of iterations
     mov s2, 0 # Initialize iteration counter
     mov s3, 0 # Initialize flag indicating if any updates occurred in the last iteration
+    mov s4, a2 # Pointer to the current changes list
+    mov s5, a3 # Pointer to the next changes list
+    mov s7, a4 # Maximum size of the changes lists
+    mov s6, s7 # Initialize counter for the current changes list (number of cells updated)
+    inc s6 # Increment to ensure the first call to propagate_all runs even if no changes are provided
 
     @loop:
         cmp gte, s2, s1
         jtr @done+
 
-        # Call propagate_all to propagate constraints for all cells
+        # Call propagate_all or propagate_from_changes based on whether the current changes list has entries
         mov a0, s0 # Pointer to WFC_STRUCT
+        # Prepare the new changes list (s5) and its counter (s7)
+        mov a7, s5 # Pointer to the new changes list
+        mov a8, 0 # Initialize counter for the new changes list
+        mov a9, s7 # Maximum size of the new changes list
+
+        cmp gt, s6, s7 # Check if the list overflowed in the previous iteration
+        jtr @list_overflow+
+        # List did not overflow, so we can use the changes list to propagate constraints more efficiently
+        mov a1, s4 # Pointer to the current changes list
+        mov a2, s6 # Number of entries in the current changes list
+        cal .propagate_from_changes
+        jmp @finish_iteration+
+
+        @list_overflow:
         cal .propagate_all
+        jmp @finish_iteration+
+
+    @finish_iteration:
         mov s3, a0 # Store the result (1 if any updates occurred, 0 otherwise)
+        mov s6, a8 # Store the number of entries in the new changes list
+        # Swap the current and next changes lists for the next iteration
+        swp s4, s5
 
         cmp eq, s3, 0
         jtr @done+ # If no updates occurred, exit the loop
@@ -1124,7 +1156,7 @@ sbmk "Propagate Until Stable"
 
     @done:
     mov a0, s3 # Return 1 if any updates occurred, 0 otherwise
-    vpop s0..s3 # Restore registers
+    vpop s0..s7 # Restore registers
     ret
 
 sbmk "Get Min Entropy Cell"
