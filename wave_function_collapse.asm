@@ -29,13 +29,15 @@ WFC_CELL_STRUCT:
     # Constants
     # Flags
     def .FLAG_COLLAPSED 0
+    def .FLAG_DIRTY 1
     # Flag masks
     def .FLAG_COLLAPSED_MASK (1 << .FLAG_COLLAPSED)
+    def .FLAG_DIRTY_MASK (1 << .FLAG_DIRTY)
     # Default values
-    def .DEFAULT_FLAGS (0) # Default flags for a cell (not collapsed)
+    def .DEFAULT_FLAGS (.FLAG_DIRTY_MASK) # Default flags for a cell (not collapsed, dirty)
 
     # Members
-    .flags: emb u8t 0 # Flags for the cell (collapsed, etc.)
+    .flags: emb u8t 0 # Flags for the cell (collapsed, dirty, etc.)
     .tile: emb u8t 0 # Index of the selected tile if the cell is collapsed
     .possible_tiles: emb u32t 0 # Bitset representing possible tiles for the cell
 
