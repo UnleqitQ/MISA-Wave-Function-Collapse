@@ -395,10 +395,17 @@ collapse:
     @done:
     ret
 
+def CHANGE_LIST_SIZE 20
+changes_list_1: res u32t CHANGE_LIST_SIZE
+changes_list_2: res u32t CHANGE_LIST_SIZE
+
 propagate:
     # Propagate constraints until stable or maximum iterations reached
     mov a0, wfc_data
     mov a1, 100 # Maximum iterations
+    mov a2, changes_list_1 # Current changes list
+    mov a3, changes_list_2 # Next changes list
+    mov a4, CHANGE_LIST_SIZE # Size of the changes lists
     cal WFC.propagate_until_stable
 
     mov a0, wfc_data
